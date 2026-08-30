@@ -2,4 +2,4 @@ ENT.Type 		= "anim"
 ENT.Base 		= "base_anim"
 
 ENT.PrintName	= "Gib Chunk"
-ENT.Author		= "Lambda Dev"
+ENT.Author		= "noob_dev2323"

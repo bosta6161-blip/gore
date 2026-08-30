@@ -16,13 +16,11 @@ end
 
 hook.Add("ScaleNPCDamage","ArmGib",function(npc,hitgroup,dmginfo)
     if GetConVar("goremod_enable"):GetBool() and GetConVar("goremod_live_dismenber_EXPEREMENTAL"):GetBool() and not npc.IsLambdaPlayer then
-        if goremod_IsNPCBlacklisted and goremod_IsNPCBlacklisted(npc) then return end
         if npc:LookupBone("ValveBiped.Bip01_Spine") == nil then return end
         if not npc.LeftArmHealth then
             npc.RightArmHealth = npc:GetMaxHealth()/1.6
             npc.LeftArmHealth = npc:GetMaxHealth()/1.6
             npc.LeftLegHealth = npc:GetMaxHealth()/1.6
-            npc.RightLegHealth = npc:GetMaxHealth()/1.6
             table.insert(gore_mod_npc_live_table, npc)
         end
 
@@ -61,37 +59,6 @@ hook.Add("ScaleNPCDamage","ArmGib",function(npc,hitgroup,dmginfo)
                 hook.Call( "noob_gore_make_limb_blood", nil,npc,"ValveBiped.Bip01_L_Forearm") --call this hook to make blood on bone name
             end
         end
-
-        -- Legs can become visibly broken before the NPC is dismembered.
-        -- Damage is tracked independently for each side.
-        if GetConVar("goremod_live_leg_break"):GetBool() then
-            local function BreakLeg(side)
-                local isLeft = side == "L"
-                local healthKey = isLeft and "LeftLegHealth" or "RightLegHealth"
-                local brokenKey = isLeft and "LeftLegBroken" or "RightLegBroken"
-                local nwKey = isLeft and "LambdaGore_BrokenLeftLeg" or "LambdaGore_BrokenRightLeg"
-
-                if npc[brokenKey] then return end
-
-                npc[healthKey] = (npc[healthKey] or npc:GetMaxHealth() / 1.6) - dmg_data.dmg
-                local threshold = math.max(1, npc:GetMaxHealth() / 3)
-
-                if npc[healthKey] <= threshold then
-                    npc[brokenKey] = true
-                    npc:SetNW2Bool(nwKey, true)
-
-                    -- Make the NPC visibly limp instead of instantly removing
-                    -- the leg. The client applies the animation-safe bone pose.
-                    npc:SetSchedule(SCHED_RUN_FROM_ENEMY)
-                end
-            end
-
-            if hitgroup == HITGROUP_LEFTLEG then
-                BreakLeg("L")
-            elseif hitgroup == HITGROUP_RIGHTLEG then
-                BreakLeg("R")
-            end
-        end
     end
 end)
 
@@ -122,33 +89,21 @@ hook.Add("Think","ArmCripple_AI",function()
 end)
 
 function destroy_npc_limb(npc,bonename,dmg_data)
-    local boneID = npc:LookupBone(bonename)
-    if boneID == nil or boneID < 0 then return end
-
-    if table.HasValue(gore_mod_slice_damege, dmg_data.dmg_type) then
+    if table.HasValue( gore_mod_slice_damege,dmg_data.dmg_type) then
         gore_mod_decap_ragdoll(npc,bonename,dmg_data)
     else
         --ParticleEffect("blood_advisor_puncture", npc:GetBonePosition(npc:LookupBone(bonename)), npc:GetAngles(), self)       
         make_npc_gibs(npc,bonename,dmg_data)
     end
 
-    net.Start("noob_gore_gib_npc_bone")
-        net.WriteEntity(npc)
-        net.WriteInt(boneID, 8)
+    net.Start( "noob_gore_gib_npc_bone" )
+		net.WriteEntity(npc) 
+		net.WriteInt(npc:LookupBone(bonename), 8 ) --bone to get cut
     net.Broadcast()
 end
 function make_npc_gibs(npc,bone_name,dmg_data)
-    local bone_id = npc:LookupBone(bone_name)
-    if bone_id == nil or bone_id < 0 then return end
-
-    -- Keep the recursive visual-gib path safe on models that expose animation
-    -- bones without a matching physics bone.
-    local physBone = npc:TranslateBoneToPhysBone(bone_id)
-    if physBone ~= nil and physBone >= 0 then
-        npc.LambdaGoreLastGibBoneHasPhysics = IsValid(npc:GetPhysicsObjectNum(physBone))
-    else
-        npc.LambdaGoreLastGibBoneHasPhysics = false
-    end
+    if npc:LookupBone(bone_name) == nil or npc:LookupBone(bone_name) == 0 then return end
+    local bone_id = npc:LookupBone(bone_name) --get bone id from bone name
 	
 		hook.Call( "noob_gore_on_gib_destroid", nil,npc,bone_name,dmg_data) --call this hook to make gibs based on bone name
 
