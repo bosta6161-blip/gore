@@ -52,7 +52,7 @@ ${corpseHook}
 body.goremod_applied_live_cuts={}
 owner.dmg_pos="hit position"
 callback(owner,body)
-assert(body.LambdaGore_VisualWarmup==1,"NPC corpse spawns must enable the brief client visual warmup")
+assert(body.LambdaGore_VisualWarmup==nil,"NPC corpse spawns must not enable a visibility delay")
 assert(calls==1 and hidden==8,"Normal NPC death must invoke the cut-transfer pipeline")
 callback(owner,body)
 assert(hidden==8)

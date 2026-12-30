@@ -145,7 +145,14 @@ function gore_mod_gib_PhysBone(ragdoll,bone_name,dmg_data,cut_state)
     if !ragdoll.gib_bone then ragdoll.gib_bone = {} table.insert(gib_PhysBone_RAGDOLLS, ragdoll) end
     local noBlood = goremod_ShouldSuppressBlood(ragdoll, dmg_data)
     if not noBlood then ParticleEffect("blood_impact_red_01_goop", ragdoll:GetBonePosition(bone_id), ragdoll:GetAngles(), ragdoll) end
-	ragdoll:ManipulateBoneScale(bone_id,Vector(0,0,0)) --scale the bone
+    if ragdoll.goremod_is_ragdoll_limb then
+        -- Limb rendering belongs to the client; keep server bone transforms
+        -- intact for pose capture, wound caps and subsequent tool cuts.
+        ragdoll.goremod_bone_to_ignore = ragdoll.goremod_bone_to_ignore or {}
+        ragdoll.goremod_bone_to_ignore[bone_id] = bone_id
+    else
+        ragdoll:ManipulateBoneScale(bone_id, Vector(0, 0, 0))
+    end
     goremod_RecordBodyCutBone(cut_state, bone_id)
     if dmg_data.goremod_skeleton_allowed and goremod_MarkSkeletonBone(ragdoll, bone_id, dmg_data) then
         dmg_data.goremod_skeleton_exposed = true
@@ -306,6 +313,7 @@ function gore_mod_decap_ragdoll(ragdoll,bone_name,dmg_data)
 	if (not living and ragdoll.gib_bone[PhysBone] == PhysBone) or ragdoll.bonegap_for_limb[bone_id] == bone_id then return end
 	local ragdollGIB = ents.Create("prop_ragdoll")
     if IsValid(ragdollGIB) and IsValid(ragdoll) and ragdoll.bonegap_for_limb[bone_id] ~= bone_id then
+        ragdollGIB.goremod_is_ragdoll_limb = true
     	ragdollGIB:SetModel(ragdoll:GetModel())
     	ragdollGIB:SetPos(ragdoll:GetPos()) 
         ragdollGIB:SetAngles(ragdoll:GetAngles())
@@ -315,7 +323,6 @@ function gore_mod_decap_ragdoll(ragdoll,bone_name,dmg_data)
         -- must receive both masks before its first native model draw.
         ragdollGIB:SetNWInt("LambdaGore_ServerLimbCut", bone_id + 1)
         ragdollGIB:SetNWInt("LambdaGore_LimbRenderVersion", 1)
-        ragdollGIB:SetNWInt("LambdaGore_VisualWarmup", 1)
         ragdollGIB:SetSkin( ragdoll:GetSkin() )
 		ragdollGIB:SetColor(ragdoll:GetColor())
     	ragdollGIB:Spawn()
@@ -375,6 +382,7 @@ function gore_mod_decap_ragdoll(ragdoll,bone_name,dmg_data)
 		end
 		hook.Call( "noob_gore_gap_limb", nil,ragdollGIB,ragdollGIB:GetModel(),bone_name) --call this hook to make cap based on bone name
 		gore_mod_ApplyCorpseEffects(ragdollGIB) 
+        gore_mod_sigma_scale(ragdollGIB) -- Include inherited cuts before showing the limb.
         goremod_NetworkBodyBoneCuts(ragdollGIB)
         goremod_NetworkLimbBoneMask(ragdollGIB)
         -- Reconcile hidden and exposed bodies after placement and skeleton transfer.
@@ -486,7 +494,10 @@ function goremod_NetworkLimbBoneMask(ragdoll)
     local count = math.min(ragdoll:GetBoneCount(), 1024)
     for bone = 0, count - 1 do
         local scale = ragdoll:GetManipulateBoneScale(bone)
-        if ragdoll.slice_gib[bone] ~= bone or scale:LengthSqr() < 0.000001 then nibble = nibble + 2 ^ (bone % 4) end
+        local removed = ragdoll.goremod_bone_to_ignore and ragdoll.goremod_bone_to_ignore[bone] == bone
+        if ragdoll.slice_gib[bone] ~= bone or removed or scale:LengthSqr() < 0.000001 then
+            nibble = nibble + 2 ^ (bone % 4)
+        end
         if bone % 4 == 3 or bone == count - 1 then mask[#mask + 1] = string.format("%x", nibble) nibble = 0 end
     end
     local encoded = table.concat(mask)
@@ -496,14 +507,17 @@ function goremod_NetworkLimbBoneMask(ragdoll)
 end
 
 function gore_mod_sigma_scale(ragdoll)
-	for i = 0, ragdoll:GetBoneCount()-1 do
-		if ragdoll.slice_gib[i] ~= i then
-            -- Initial replicated visibility; the native client matrix callback
-            -- keeps hidden bones at the cut after procedural animation runs.
-            if type(ragdoll.ManipulateBoneJiggle) == "function" then ragdoll:ManipulateBoneJiggle(i, 2) end
-			ragdoll:ManipulateBoneScale(i,Vector(0,0,0)) --scale the bone	
-		end
-	end
+    if not IsValid(ragdoll) or not ragdoll.slice_gib then return end
+    -- Seed the initial rig with unused bones already hidden. The client
+    -- matrix pass keeps them at the surviving limb afterwards.
+    for bone = 0, ragdoll:GetBoneCount() - 1 do
+        local removed = ragdoll.goremod_bone_to_ignore
+            and ragdoll.goremod_bone_to_ignore[bone] == bone
+        if ragdoll.slice_gib[bone] ~= bone or removed then
+            ragdoll:ManipulateBoneScale(bone, Vector(0, 0, 0))
+        end
+    end
+    goremod_NetworkLimbBoneMask(ragdoll)
 end
 timer.Create( "limb_bone_timer",1, 0, function() 
 	-- Limpeza reversa evita pular entradas; o limite vale uma vez por ciclo.
@@ -593,11 +607,14 @@ function gore_mod_ForcePhysBonePos2(ragdoll)
     local main = goremod_GetSlicePhysBone(ragdoll, ragdoll.main_bone_sigma)
     local parent = main ~= nil and ragdoll:GetPhysicsObjectNum(main)
     if not IsValid(parent) then return end
-    local target = parent:GetPos() + Vector(0, 0, 70)
+    local target = parent:GetPos()
     for index = 0, ragdoll:GetPhysicsObjectCount() - 1 do
         local bone = ragdoll:TranslatePhysBoneToBone(index)
         local physics = ragdoll:GetPhysicsObjectNum(index)
-        if index ~= main and isnumber(bone) and bone >= 0 and ragdoll.slice_gib[bone] ~= bone
+        -- Include hidden bodies from later cuts inside this limb as well as
+        -- the unused outer skeleton. The shared policy excludes kept bodies
+        -- and any exposed skeletal physics.
+        if index ~= main and isnumber(bone) and bone >= 0
             and IsValid(physics) and goremod_IsHiddenPhysBone(ragdoll, index) then
             -- Disconnect/freeze the exact hidden body before teleporting it.
             -- Exposed skeleton bodies are rejected by the shared hidden policy.
@@ -690,7 +707,8 @@ function gore_mod_gib_ragdolll(ragdoll,force,Particle,damage)
             no_blood = goremod_ShouldSuppressBlood(ragdoll, damage)
         }
 			
-		if IsValid(phys) and boneid >= 0 and ragdoll:GetManipulateBoneScale(boneid) ~= vector_origin then
+		if IsValid(phys) and boneid >= 0 and not IsRemovedPhysBone(ragdoll, i)
+            and ragdoll:GetManipulateBoneScale(boneid) ~= vector_origin then
             if not dmg_data.no_blood then ParticleEffect("blood_advisor_puncture",phys:GetPos(), ragdoll:GetAngles(), ragdoll) end
 			hook.Call( "noob_gore_on_gib_destroid", nil,ragdoll,bone_name,dmg_data) --call this hook to make gibs based on bone name
 		end

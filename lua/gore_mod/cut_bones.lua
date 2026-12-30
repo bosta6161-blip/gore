@@ -20,6 +20,8 @@ end
 local function KeptBone(entity, bone, count)
     if not ValidBone(entity, bone, count) then return false end
     if entity.slice_gib and entity.slice_gib[bone] ~= bone then return false end
+    if entity.goremod_is_ragdoll_limb and entity.goremod_bone_to_ignore
+        and entity.goremod_bone_to_ignore[bone] == bone then return false end
     local scale = entity:GetManipulateBoneScale(bone)
     return ValidPosition(scale) and scale:LengthSqr() > 0.000001
 end

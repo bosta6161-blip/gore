@@ -110,10 +110,6 @@ local function Sync(entity, state)
         .. entity:GetNWString("LambdaGore_ServerLimbMask2", "")
     local model, count = entity:GetModel(), entity:GetBoneCount()
     local initialSnapshot = entity:GetNWInt("LambdaGore_LimbRenderVersion", 0) > 0
-    if entity:GetNWInt("LambdaGore_VisualWarmup", 0) > 0 and not state.visualReadyAt then
-        state.visualReadyAt = CurTime() + 0.1
-        state.visualBuilds = 0
-    end
     state.active = false
     state.pending = main >= 0 or initialSnapshot
     if not isstring(model) or model == "" or not isnumber(count) or count <= 0 then return end
@@ -129,6 +125,11 @@ local function Sync(entity, state)
     if state.main == main and state.mask == mask and state.model == model and state.count == count
         and state.appliedBodyHeader == bodyHeader and state.physicsCount == physicsCount
         and (not state.retryBones or CurTime() < state.retryAt) then return end
+    if initialSnapshot and (state.main ~= main or state.mask ~= mask
+        or state.model ~= model or state.count ~= count or state.appliedBodyHeader ~= bodyHeader) then
+        state.preparedFrame = nil
+        state.needsPreparedFrame = true
+    end
     state.main, state.mask, state.model, state.count = main, mask, model, count
     state.physicsCount, state.retryBones, state.retryAt = physicsCount, false, CurTime() + 0.25
     state.appliedBodyHeader = bodyHeader
@@ -287,16 +288,24 @@ local function RenderLimb(entity, state, flags)
     -- Never draw an intermediate native rig: its hidden physical bodies may
     -- already be parked above the limb while their render masks/anchors lag.
     if state.pending or (state.active and #state.bones > 0 and state.applyRevision == revision) then return end
-    if state.visualReadyAt and not state.visualReady then
-        local frame = FrameNumber()
-        if state.visualBuildFrame ~= frame then
-            state.visualBuildFrame = frame
-            state.visualBuilds = state.visualBuilds + 1
+    if state.birthFrame == FrameNumber() then
+        if state.needsPreparedFrame and state.preparedFrame == nil then
+            state.preparedFrame = FrameNumber()
+            entity:InvalidateBoneCache()
         end
-        -- Keep rebuilding while invisible. Two distinct valid frames avoid
-        -- exposing the newborn ragdoll's initial stretched/procedural pose.
-        if CurTime() < state.visualReadyAt or state.visualBuilds < 2 then return end
-        state.visualReady = true
+        return
+    end
+    if state.needsPreparedFrame then
+        local frame = FrameNumber()
+        if state.preparedFrame == nil then state.preparedFrame = frame end
+        -- Every render pass in the preparation frame stays hidden. Force a
+        -- fresh native pose on the next frame instead of drawing cached bones
+        -- built before the complete cut snapshot was received.
+        if state.preparedFrame == frame then
+            entity:InvalidateBoneCache()
+            return
+        end
+        state.needsPreparedFrame = nil
     end
     if type(state.previousRender) == "function" then state.previousRender(entity, flags)
     else entity:DrawModel(flags) end
@@ -320,7 +329,9 @@ local function Watch(entity)
     if not running or not IsValid(entity) or entity.goremod_ignore_dismemberment then return end
     local class = entity:GetClass()
     if (class == "prop_ragdoll" or class == "C_BaseEntity" or class == "") and not watched[entity] then
-        watched[entity] = {expires = CurTime() + 10, bones = {}}
+        -- OnEntityCreated can run before any of the limb NW fields arrive.
+        -- Guard this native entity's birth frame even when it looks ordinary.
+        watched[entity] = {expires = CurTime() + 10, bones = {}, birthFrame = FrameNumber()}
     end
 end
 
@@ -333,7 +344,7 @@ local function Update(entity, state)
         return
     end
     Sync(entity, state)
-    if (state.active and #state.bones > 0) or state.pending or (state.visualReadyAt and not state.visualReady) then
+    if (state.active and #state.bones > 0) or state.pending or state.birthFrame == FrameNumber() then
         if state.pending then RemoveCallback(entity, state, true)
         elseif state.active and #state.bones > 0 and state.callback == nil then
             state.callback = entity:AddCallback("BuildBonePositions", MoveHiddenBones)
@@ -368,7 +379,7 @@ end)
 hook.Add("EntityNetworkedVarChanged", "LambdaGore_NativeLimbBones", function(entity, name)
     if not isstring(name) or (name ~= "LambdaGore_BodyCutsHeader" and name ~= "LambdaGore_ServerLimbCut"
         and name ~= "LambdaGore_ServerLimbMask" and name ~= "LambdaGore_ServerLimbMask2"
-        and name ~= "LambdaGore_LimbRenderVersion" and name ~= "LambdaGore_VisualWarmup") then return end
+        and name ~= "LambdaGore_LimbRenderVersion") then return end
     -- A mask can arrive between drawing and Think; guard that frame directly.
     Watch(entity)
     if watched[entity] then

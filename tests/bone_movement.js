@@ -139,6 +139,10 @@ assert(not pending.draws,"The outer mask alone is insufficient while inherited b
 pending.snapshot=true data={model=pending.model,count=pending.count,groups={}}
 event("EntityNetworkedVarChanged",pending,"LambdaGore_BodyCutsHeader")
 pending:RenderOverride()
+assert(not pending.draws and pending.written[255]==10,"The first complete rig must be prepared without exposing the miniature native pose")
+pending:RenderOverride()
+assert(not pending.draws,"Additional render passes must not expose the preparation frame")
+now=now+0.016 pending:RenderOverride()
 assert(pending.draws==1 and pending.written[255]==10,"The first visible frame must already contain collapsed hidden bones")
 pending.anchor=nil pending.invokeCallback=true
 pending:RenderOverride()
@@ -148,16 +152,41 @@ pending:RenderOverride()
 assert(pending.draws==2 and pending.written[255]==80,"Drawing must resume as soon as the valid anchor returns")
 local warm=body() warm.version=1 warm.warmup=1 warm.snapshot=true
 data={model=warm.model,count=warm.count,groups={}}
-local began=now
 event("OnEntityCreated",warm)
-warm:RenderOverride() warm:RenderOverride()
-assert(not warm.draws and warm.written[255]==10,"Warmup must prepare hidden matrices while keeping the newborn limb invisible")
-now=began+0.05 warm:RenderOverride()
-assert(not warm.draws,"Two builds alone must not bypass the short spawn delay")
-now=began+0.11 warm:RenderOverride()
-assert(warm.draws==1,"The limb must become visible after 0.1 seconds and distinct valid bone builds")
-now=began+0.12 warm:RenderOverride()
-assert(warm.draws==2,"Warmup must occur once, not restart on each mask sync")
+warm:RenderOverride()
+assert(not warm.draws and warm.written[255]==10,"New limbs must finish one prepared frame before drawing")
+now=now+0.016 warm:RenderOverride()
+assert(warm.draws==1,"Prepared limbs must draw on the next frame without a timed delay")
+local delayed=body() delayed.version=1 delayed.warmup=1 delayed.snapshot=false
+event("OnEntityCreated",delayed)
+delayed:RenderOverride()
+assert(not delayed.draws,"Missing network masks must still suppress an incomplete rig")
+delayed.snapshot=true data={model=delayed.model,count=delayed.count,groups={}}
+event("EntityNetworkedVarChanged",delayed,"LambdaGore_BodyCutsHeader")
+delayed:RenderOverride()
+assert(not delayed.draws,"A completed network snapshot still needs its native preparation frame")
+now=now+0.016 delayed:RenderOverride()
+assert(delayed.draws==1,"Prepared masks must allow drawing without a visibility timer")
+-- Reproduce the gap before the newborn entity receives its limb NW data.
+local unclassified=body() unclassified.main=-1 unclassified.mask="" unclassified.version=0
+-- body() reads the main index through its NW mock; override only this entity.
+local oldNW=unclassified.GetNWInt
+function unclassified:GetNWInt(name,default)
+ if name=="LambdaGore_ServerLimbCut" then return self.classified and 1 or 0 end
+ if name=="LambdaGore_LimbRenderVersion" then return self.classified and 1 or 0 end
+ return oldNW(self,name,default)
+end
+event("OnEntityCreated",unclassified)
+assert(type(unclassified.RenderOverride)=="function","A newborn ragdoll needs a guard before receiving any limb identification")
+unclassified:RenderOverride()
+assert(not unclassified.draws,"The unknown birth frame must never expose the unmasked native model")
+unclassified.classified=true unclassified.mask="e"..string.rep("f",63) unclassified.snapshot=true
+data={model=unclassified.model,count=unclassified.count,groups={}}
+event("EntityNetworkedVarChanged",unclassified,"LambdaGore_ServerLimbCut")
+unclassified:RenderOverride()
+assert(not unclassified.draws,"Receiving limb fields during the birth frame must retain the guard")
+now=now+0.016 unclassified:RenderOverride()
+assert(unclassified.draws==1,"The prepared native limb must appear on the next frame")
 local protected=body() protected.goremod_ignore_dismemberment=true
 event("OnEntityCreated",protected)
 assert(protected.RenderOverride==nil and protected.callback==nil,"Protected debug skeletons must not be watched")

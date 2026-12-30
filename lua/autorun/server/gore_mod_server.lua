@@ -181,7 +181,6 @@ hook.Add("CreateEntityRagdoll", "Replace_shit_Ragdoll", function(owner, ragdoll)
     if goremod_IsNPCBlacklisted(owner) then return end
     if GetConVar("goremod_enable"):GetBool() then
         -- Let the client settle the newborn ragdoll before showing live cuts.
-        ragdoll:SetNWInt("LambdaGore_VisualWarmup", 1)
         if GetConVar("goremod_Disable_ragdoll_colision"):GetBool() then
             ragdoll:SetCollisionGroup(COLLISION_GROUP_WEAPON)
         end

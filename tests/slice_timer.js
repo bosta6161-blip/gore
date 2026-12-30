@@ -34,7 +34,7 @@ function body:GetPhysicsObjectNum(index) return objects[index] end
 function goremod_GetSlicePhysBone(_,bone) return bone==20 and 2 or nil end
 function goremod_IsHiddenPhysBone(owner,index) return owner.hidden[index] and not owner.exposed[index] end
 function gore_mod_colideBone(owner,index)
- assert(index==0 or index==1,"Main, visible, unmapped and exposed skeleton bodies must not be changed")
+ assert(index==0 or index==1 or (index==5 and owner.hidden[5]),"Main, visible, unmapped and exposed skeleton bodies must not be changed")
  objects[index].disconnected=true
 end
 local oldLimb={Remove=function(self) self.valid=false end}
@@ -48,11 +48,11 @@ callback()
 assert(#gib_PhysBone_RAGDOLLS==1 and gib_PhysBone_RAGDOLLS[1]==body,"Reverse cleanup must remove consecutive invalid entries without skipping a slice")
 assert(#limb_ragdoll_count==1 and oldLimb.valid==false and limb_ragdoll_count[1]==newLimb)
 assert(limitReads.goremod_sliced_ragdoll_limit==1,"The limb limit must be evaluated once per timer tick")
-assert(writes==2 and objects[0].position.x==10 and objects[0].position.z==100 and objects[1].position.z==100)
+assert(writes==2 and objects[0].position.x==10 and objects[0].position.z==30 and objects[1].position.z==30)
 assert(objects[2].position.z==30 and objects[3].position.z==0 and objects[5].position.z==0,"Visible/skeleton bodies must retain their positions")
 objects[2].position=Vector(100,200,300)
 callback()
-assert(writes==4 and objects[0].position.z==370 and objects[1].position.z==370,"The offset must be relative to the current main body, never accumulated")
+assert(writes==4 and objects[0].position.z==300 and objects[1].position.z==300,"The offset must be relative to the current main body, never accumulated")
 objects[1].valid=false
 callback()
 assert(writes==5,"An invalid hidden physics object must be skipped")
@@ -84,7 +84,16 @@ gore_mod_ForcePhysBonePos2(clientTrap)
 gore_mod_ForcePhysBonePos(clientTrap)
 assert(writes==8,"The client must never teleport physical bones")
 CLIENT=false
-print("OK: one-second slice timer, main physical body +70 Z, exact hidden-body selection, skeleton exclusions, invalid cleanup and once-per-tick limits")
+-- A later cut can hide a body still inside the original slice subtree.
+body.hidden[5]=true
+local beforeRecut=writes
+objects[2].position=Vector(400,500,600)
+gore_mod_ForcePhysBonePos2(body)
+assert(writes==beforeRecut+3 and objects[5].position.z==600,
+ "Hidden bodies removed by later cuts must follow the main body too")
+assert(objects[2].position.z==600 and objects[3].position.z==0,
+ "The main body and exposed skeleton physics must never be teleported")
+print("OK: one-second slice timer, main physical body without an upward offset, exact hidden-body selection, skeleton exclusions, invalid cleanup and once-per-tick limits")
 `;
 const L=lauxlib.luaL_newstate();lualib.luaL_openlibs(L);
 if(lauxlib.luaL_dostring(L,to_luastring(source))!==lua.LUA_OK) throw new Error(to_jsstring(lua.lua_tostring(L,-1)));
