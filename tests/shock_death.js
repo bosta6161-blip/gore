@@ -53,6 +53,7 @@ local function corpse(id,head)
  function rag:EntIndex() return id end
  function rag:GetModel() return "compatible.mdl" end
  function rag:SetNWBool(name,value) self[name]=value end
+ function rag:SetNWInt(name,value) self[name]=value end
  function rag:SetMaterial(value) self.material=value end
  function rag:SetBloodColor(value) self.bloodColor=value end
  function rag:LookupBone(name)

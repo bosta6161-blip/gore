@@ -10,6 +10,7 @@ util={AddNetworkString=function() end}
 hook={Add=function() end,Remove=function() end}
 timer={Create=function() end,Simple=function(_,fn) fn() end}
 concommand={Add=function() end}
+ents={FindByClass=function() return {} end}
 ${file}
 local protected=setmetatable({valid=true,goremod_ignore_dismemberment=true},
  {__index=function(_,field) error("Protected debug skeleton must not access: "..field) end})

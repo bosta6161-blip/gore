@@ -47,9 +47,11 @@ function body:GetPhysicsObjectNum(i) return objects[i] end
 function body:ForcePlayerDrop() dropped=dropped+1 end
 function body:RemoveInternalConstraint(index) self.removed=self.removed or {} self.removed[index]=true end
 gib_PhysBone_RAGDOLLS={body}
+limb_ragdoll_count={} goremod_gib_count={}
+ents={FindByClass=function() return {body} end}
 local callback,removedHook
 hook={Remove=function(event,name) assert(event=="Think" and name=="ForcePhysbonePositions_Think_sigma") removedHook=true end}
-timer={Remove=function() end,Simple=function(_,fn) fn() end,Create=function(name,delay,_,fn) assert(delay==0.1) callback=fn end}
+timer={Remove=function() end,Simple=function(_,fn) fn() end,Create=function(name,delay,_,fn) assert(delay==1) callback=fn end}
 ${follow}
 ${collide}
 ${helper}

@@ -1,3 +1,5 @@
+if CLIENT then return end
+
 -- Restore the pre-skeleton treatment of hidden ragdoll bodies without
 -- applying that treatment to visible flesh or exposed skeletal physics.
 timer.Remove("LambdaGore_HiddenLimbFollow")
@@ -45,6 +47,18 @@ function goremod_DetachLimbRoot(owner, index)
     owner.goremod_limb_root_constraints[index] = physics
 end
 
+function goremod_DetachHiddenPhysBone(owner, index, physics)
+    if not IsValid(owner) or not goremod_IsHiddenPhysBone(owner, index) then return false end
+    physics = physics or owner:GetPhysicsObjectNum(index)
+    if not IsValid(physics) or owner:GetPhysicsObjectNum(index) ~= physics then return false end
+    owner.goremod_hidden_constraint_cuts = owner.goremod_hidden_constraint_cuts or {}
+    if owner.goremod_hidden_constraint_cuts[index] ~= physics then
+        owner:RemoveInternalConstraint(index)
+        owner.goremod_hidden_constraint_cuts[index] = physics
+    end
+    return true
+end
+
 function goremod_ApplyRagdollBonePhysics(owner, index)
     local physics = owner:GetPhysicsObjectNum(index)
     if not IsValid(physics) then return end
@@ -70,11 +84,13 @@ function goremod_ApplyRagdollBonePhysics(owner, index)
         end
         return
     end
+    -- This separate object cache also repairs bodies processed by an older
+    -- Lua version whose hidden-state cache did not remove their constraints.
+    if not goremod_DetachHiddenPhysBone(owner, index, physics) then return end
     if state.hidden then return end
     if physics:HasGameFlag(FVPHYSICS_PLAYER_HELD) then owner:ForcePlayerDrop() end
     -- As before skeleton support: remove the hidden body's joint, then make it
     -- non-solid, light and inert. Never freeze a still-connected hidden body.
-    owner:RemoveInternalConstraint(index)
     physics:SetContents(CONTENTS_EMPTY)
     physics:EnableCollisions(false)
     physics:SetMass(0.1)

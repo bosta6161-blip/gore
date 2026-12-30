@@ -25,6 +25,7 @@ local function event(name,...)
  for _,fn in pairs(callbacks[name] or {}) do fn(...) end
 end
 local now=1
+function FrameNumber() return math.floor(now*1000) end
 function CurTime() return now end
 timer={Simple=function(_,fn) fn() end}
 ents={FindByClass=function() return {} end,GetAll=function() return {} end}
@@ -48,16 +49,21 @@ local function body()
  local ent={count=256,mask="e"..string.rep("f",63),model="custom.mdl",anchor=anchor(10),written={}}
  function ent:GetClass() return "prop_ragdoll" end
  function ent:IsDormant() return self.dormant end
- function ent:GetNWInt() return self.body and 0 or 1 end
+ function ent:GetNWInt(name)
+  if name=="LambdaGore_LimbRenderVersion" then return self.version or 0 end
+  if name=="LambdaGore_VisualWarmup" then return self.warmup or 0 end
+  return self.body and 0 or 1
+ end
  function ent:GetNWString(name,default)
   if name=="LambdaGore_ServerLimbMask" then return self.body and "" or self.mask end
-  if name=="LambdaGore_BodyCutsHeader" then return self.body and "1/1/1" or "" end
+  if name=="LambdaGore_BodyCutsHeader" then return (self.body or self.snapshot) and "1/1/1" or "" end
   if name=="LambdaGore_BodyCuts1" then return "payload" end
   return default
  end
  function ent:GetModel() return self.model end
  function ent:GetBoneCount() return self.count end
  function ent:GetPhysicsObjectCount() return 1 end
+ function ent:GetPhysicsObjectNum() return nil end
  function ent:TranslatePhysBoneToBone() return 0 end
  function ent:GetBoneName(bone) if bone==self.invalid then return "__INVALIDBONE__" end return "bone"..bone end
  function ent:GetBoneParent(bone) stats.parents=stats.parents+1 return bone-1 end
@@ -73,7 +79,7 @@ local function body()
   if self.invokeCallback and self.callback then self.callback(self,self.count) end
   if self.lateAnchor then self.anchor=self.lateAnchor self.lateAnchor=nil end
  end
- function ent:DrawModel() end
+ function ent:DrawModel() self.draws=(self.draws or 0)+1 end
  return ent
 end
 local ent=body()
@@ -121,6 +127,37 @@ writes=stats.writes chain.callback(chain,chain.count)
 assert(stats.writes==writes,"Charple's scoped bonemerge draw must see the intact parent skeleton")
 chain.goremod_uncut_bonemerge=nil chain.callback(chain,chain.count)
 assert(stats.writes==writes+255,"Ordinary flesh rendering must resume collapsing after the layer draw")
+local pending=body() pending.version=1 pending.mask=""
+event("OnEntityCreated",pending)
+assert(type(pending.RenderOverride)=="function","New limbs must have a render guard before their first Think")
+pending:RenderOverride()
+assert(not pending.draws,"A new limb with an incomplete outer mask must not draw an intact/stretched rig")
+pending.mask="e"..string.rep("f",63)
+event("EntityNetworkedVarChanged",pending,"LambdaGore_ServerLimbMask")
+pending:RenderOverride()
+assert(not pending.draws,"The outer mask alone is insufficient while inherited body-cut data is still missing")
+pending.snapshot=true data={model=pending.model,count=pending.count,groups={}}
+event("EntityNetworkedVarChanged",pending,"LambdaGore_BodyCutsHeader")
+pending:RenderOverride()
+assert(pending.draws==1 and pending.written[255]==10,"The first visible frame must already contain collapsed hidden bones")
+pending.anchor=nil pending.invokeCallback=true
+pending:RenderOverride()
+assert(pending.draws==1,"An unavailable surviving anchor must suppress the transient malformed draw")
+pending.anchor=anchor(80)
+pending:RenderOverride()
+assert(pending.draws==2 and pending.written[255]==80,"Drawing must resume as soon as the valid anchor returns")
+local warm=body() warm.version=1 warm.warmup=1 warm.snapshot=true
+data={model=warm.model,count=warm.count,groups={}}
+local began=now
+event("OnEntityCreated",warm)
+warm:RenderOverride() warm:RenderOverride()
+assert(not warm.draws and warm.written[255]==10,"Warmup must prepare hidden matrices while keeping the newborn limb invisible")
+now=began+0.05 warm:RenderOverride()
+assert(not warm.draws,"Two builds alone must not bypass the short spawn delay")
+now=began+0.11 warm:RenderOverride()
+assert(warm.draws==1,"The limb must become visible after 0.1 seconds and distinct valid bone builds")
+now=began+0.12 warm:RenderOverride()
+assert(warm.draws==2,"Warmup must occur once, not restart on each mask sync")
 local protected=body() protected.goremod_ignore_dismemberment=true
 event("OnEntityCreated",protected)
 assert(protected.RenderOverride==nil and protected.callback==nil,"Protected debug skeletons must not be watched")

@@ -1,7 +1,7 @@
 const fs=require('fs'),path=require('path');
 const {lua,lauxlib,lualib,to_luastring,to_jsstring}=require(process.env.BUILDMOD_TEST_RUNTIME);
 const file=fs.readFileSync(path.resolve(__dirname,'../lua/gore_mod/function.lua'),'utf8');
-const helper=file.slice(file.indexOf('function goremod_NotifyCharpleCut('),file.indexOf('gib_PhysBone_RAGDOLLS = {}'));
+const helper=file.slice(file.indexOf('function goremod_NotifyCharpleCut('),file.indexOf('gib_PhysBone_RAGDOLLS ='));
 const skeleton=fs.readFileSync(path.resolve(__dirname,'../lua/gore_mod/skeleton.lua'),'utf8');
 const spawn=skeleton.slice(skeleton.indexOf('function goremod_SkeletonEnabled('),skeleton.indexOf('function goremod_MarkSkeletonBone('));
 const source=`

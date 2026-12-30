@@ -1,3 +1,5 @@
+if CLIENT then return end
+
 local ENT = FindMetaTable("Entity")
 include("gore_mod/cut_bones.lua")
 include("gore_mod/skeleton.lua")
@@ -26,9 +28,9 @@ function goremod_NotifyCharpleCut(entity, damage)
     net.SendPVS(entity:GetPos())
 end
 
-gib_PhysBone_RAGDOLLS = {}
-limb_ragdoll_count = {}
-goremod_gib_count = {}
+gib_PhysBone_RAGDOLLS = gib_PhysBone_RAGDOLLS or {}
+limb_ragdoll_count = limb_ragdoll_count or {}
+goremod_gib_count = goremod_gib_count or {}
 gore_mod_slice_damege = {
 	1,
 	4,
@@ -111,7 +113,7 @@ hook.Add("PhysgunPickup", "LambdaGore_IgnoreRemovedBones", function(ply, ent)
 	if not ent.gib_bone and not ent.goremod_bone_to_ignore and not ent.slice_gib then return end
 	local trace = ply:GetEyeTrace()
 	if trace.Entity == ent and IsRemovedPhysBone(ent, trace.PhysicsBone) then return false end
-	-- NÃƒÂ£o retorne true: permissÃƒÂµes de outros addons continuam sendo respeitadas.
+	-- NÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â£o retorne true: permissÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Âµes de outros addons continuam sendo respeitadas.
 end)
 
 hook.Add("OnPhysgunFreeze", "LambdaGore_DontFreezeRemovedBones", function(_, phys, ent)
@@ -207,7 +209,7 @@ function gore_mod_make_gibs(model,position,dmg_data,meat,options)
         options = table.Copy(options)
         options.material = "models/charple/charple1_sheet"
     end
-	-- Neste modo nenhum fragmento fÃƒÂ­sico ÃƒÂ© criado no servidor.
+	-- Neste modo nenhum fragmento fÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­sico ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â© criado no servidor.
 	local clientside = GetConVar("goremod_gibs_clientside")
 	if clientside and clientside:GetBool() then
 		goremod_QueueClientGib(model, position, dmg_data, meat, options)
@@ -309,6 +311,11 @@ function gore_mod_decap_ragdoll(ragdoll,bone_name,dmg_data)
         ragdollGIB:SetAngles(ragdoll:GetAngles())
         -- Keep the native ragdoll hidden until its pose and cut mask are ready.
         ragdollGIB:SetNoDraw(true)
+        -- Identify the separate limb in its initial network state. Clients
+        -- must receive both masks before its first native model draw.
+        ragdollGIB:SetNWInt("LambdaGore_ServerLimbCut", bone_id + 1)
+        ragdollGIB:SetNWInt("LambdaGore_LimbRenderVersion", 1)
+        ragdollGIB:SetNWInt("LambdaGore_VisualWarmup", 1)
         ragdollGIB:SetSkin( ragdoll:GetSkin() )
 		ragdollGIB:SetColor(ragdoll:GetColor())
     	ragdollGIB:Spawn()
@@ -331,7 +338,7 @@ function gore_mod_decap_ragdoll(ragdoll,bone_name,dmg_data)
 		noob_gore_TransferBones( ragdoll, ragdollGIB )
         gore_mod_sigma_scale(ragdollGIB)
 		ragdollGIB:SetRenderMode(ragdollGIB:GetColor().a < 255 and RENDERMODE_TRANSCOLOR or RENDERMODE_NORMAL)
-		ragdollGIB:DrawShadow(true)
+		ragdollGIB:DrawShadow(false)
 		ragdollGIB.goremod_is_ragdoll_limb = true 
 
 		if dmg_data then
@@ -372,6 +379,7 @@ function gore_mod_decap_ragdoll(ragdoll,bone_name,dmg_data)
         goremod_NetworkLimbBoneMask(ragdollGIB)
         -- Reconcile hidden and exposed bodies after placement and skeleton transfer.
         goremod_DisableHiddenPhysics(ragdollGIB)
+        gore_mod_ForcePhysBonePos2(ragdollGIB)
         ragdollGIB:SetNoDraw(false)
 		
 		
@@ -494,7 +502,7 @@ function gore_mod_sigma_scale(ragdoll)
 		end
 	end
 end
-timer.Create( "limb_bone_timer",0.1, 0, function() 
+timer.Create( "limb_bone_timer",1, 0, function() 
 	-- Limpeza reversa evita pular entradas; o limite vale uma vez por ciclo.
 	for i = #limb_ragdoll_count, 1, -1 do
 		if not IsValid(limb_ragdoll_count[i]) then table.remove(limb_ragdoll_count, i) end
@@ -504,19 +512,33 @@ timer.Create( "limb_bone_timer",0.1, 0, function()
 		local oldest = table.remove(limb_ragdoll_count, 1)
 		if IsValid(oldest) then oldest:Remove() end
 	end
-	-- O limite global de gibs nÃƒÂ£o precisa ser recalculado por cada entidade.
+	-- O limite global de gibs nÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â£o precisa ser recalculado por cada entidade.
 	local gibLimit = math.max(0, GetConVar("goremod_gib_limit"):GetInt())
 	while #goremod_gib_count > gibLimit do
 		local oldest = table.remove(goremod_gib_count, 1)
 		if IsValid(oldest) then oldest:Remove() end
 	end
+    -- The separately spawned prop_ragdoll limbs are the primary source.
+    -- Deduplicate the general damage registry so each slice updates only once.
+    local updated = {}
+    for _, ragdoll in ipairs(limb_ragdoll_count) do
+        if IsValid(ragdoll) and ragdoll.slice_gib then
+            gore_mod_ForcePhysBonePos2(ragdoll)
+            updated[ragdoll] = true
+        end
+    end
     for i = #gib_PhysBone_RAGDOLLS, 1, -1 do
-        if not IsValid(gib_PhysBone_RAGDOLLS[i]) then table.remove(gib_PhysBone_RAGDOLLS, i) end
+        local ragdoll = gib_PhysBone_RAGDOLLS[i]
+        if not IsValid(ragdoll) then table.remove(gib_PhysBone_RAGDOLLS, i)
+        elseif ragdoll.slice_gib and not updated[ragdoll] then
+            gore_mod_ForcePhysBonePos2(ragdoll)
+            updated[ragdoll] = true
+        end
     end
 end)
 
--- Visible flesh and skeleton bodies stay simulated. Hidden bodies are inert;
--- no timer or Think hook copies their physics positions.
+-- Keep the legacy per-frame loop disabled. Only slices reposition their
+-- disconnected hidden bodies, through the shared one-second timer above.
 hook.Remove("Think", "ForcePhysbonePositions_Think_sigma")
 
 function goremod_DisableHiddenPhysics(ragdoll)
@@ -533,12 +555,53 @@ end
 
 -- Keep old callers compatible with the current hidden-body policy.
 function gore_mod_ForcePhysBonePos(ragdoll) goremod_DisableHiddenPhysics(ragdoll) end
-function gore_mod_ForcePhysBonePos2(ragdoll) goremod_DisableHiddenPhysics(ragdoll) end
+function gore_mod_ForcePhysBonePos2(ragdoll)
+    if CLIENT then return end
+    if not IsValid(ragdoll) or not ragdoll.slice_gib or not isnumber(ragdoll.main_bone_sigma) then return end
+    local main = goremod_GetSlicePhysBone(ragdoll, ragdoll.main_bone_sigma)
+    local parent = main ~= nil and ragdoll:GetPhysicsObjectNum(main)
+    if not IsValid(parent) then return end
+    local target = parent:GetPos() + Vector(0, 0, 70)
+    for index = 0, ragdoll:GetPhysicsObjectCount() - 1 do
+        local bone = ragdoll:TranslatePhysBoneToBone(index)
+        local physics = ragdoll:GetPhysicsObjectNum(index)
+        if index ~= main and isnumber(bone) and bone >= 0 and ragdoll.slice_gib[bone] ~= bone
+            and IsValid(physics) and goremod_IsHiddenPhysBone(ragdoll, index) then
+            -- Disconnect/freeze the exact hidden body before teleporting it.
+            -- Exposed skeleton bodies are rejected by the shared hidden policy.
+            gore_mod_colideBone(ragdoll, index)
+            physics:SetPos(target, true)
+        end
+    end
+end
 
-timer.Simple(0, function()
-    -- Apply once to bodies that already exist during Lua refresh.
-    for _, ragdoll in ipairs(gib_PhysBone_RAGDOLLS) do goremod_DisableHiddenPhysics(ragdoll) end
-end)
+function goremod_RestoreTrackedRagdolls()
+    local tracked, limbs = {}, {}
+    for _, ragdoll in ipairs(gib_PhysBone_RAGDOLLS) do tracked[ragdoll] = true end
+    for _, ragdoll in ipairs(limb_ragdoll_count) do limbs[ragdoll] = true end
+    for _, ragdoll in ipairs(ents.FindByClass("prop_ragdoll")) do
+        if IsValid(ragdoll) and not ragdoll.goremod_ignore_dismemberment
+            and (ragdoll.slice_gib or ragdoll.gib_bone or ragdoll.goremod_bone_to_ignore) then
+            if not tracked[ragdoll] then
+                gib_PhysBone_RAGDOLLS[#gib_PhysBone_RAGDOLLS + 1] = ragdoll
+                tracked[ragdoll] = true
+            end
+            if ragdoll.slice_gib and isnumber(ragdoll.main_bone_sigma) then
+                ragdoll:DrawShadow(false)
+                if not limbs[ragdoll] then
+                    limb_ragdoll_count[#limb_ragdoll_count + 1] = ragdoll
+                    limbs[ragdoll] = true
+                end
+                local root = goremod_GetSlicePhysBone(ragdoll, ragdoll.main_bone_sigma)
+                if root ~= nil then goremod_DetachLimbRoot(ragdoll, root) end
+                gore_mod_ForcePhysBonePos2(ragdoll)
+            else goremod_DisableHiddenPhysics(ragdoll) end
+        end
+    end
+end
+
+-- Recover slices already on the map, including those lost by older reloads.
+timer.Simple(0, goremod_RestoreTrackedRagdolls)
 
 function goremod_make_dust(ragdoll, startPos)
 	-- Dissolve can remove the entity before the delayed ash effect runs.

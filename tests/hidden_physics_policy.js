@@ -51,6 +51,14 @@ objects[0]=physics() exposed[0]=true
 local before=body.removed[0]
 goremod_ApplyRagdollBonePhysics(body,0)
 assert(body.removed[0]==before and objects[0].mass==12 and objects[0].motion,"An already exposed skeleton must never enter the hidden-body policy")
+exposed[3]=false
+goremod_ApplyRagdollBonePhysics(body,3)
+local removedBeforeRepair=body.removed[3]
+body.goremod_hidden_constraint_cuts[3]=nil
+goremod_ApplyRagdollBonePhysics(body,3)
+assert(body.removed[3]==removedBeforeRepair+1 and objects[3].mass==0.1,
+ "Cached hidden bodies from older versions must still receive an exact constraint cut before repositioning")
+assert(not goremod_DetachHiddenPhysBone(body,-1),"An invalid index must never remove every internal constraint")
 local bad={slice_gib={},GetPhysicsObjectCount=body.GetPhysicsObjectCount,TranslatePhysBoneToBone=body.TranslatePhysBoneToBone}
 assert(not goremod_IsHiddenPhysBone(bad,0),"Empty masks must not hide the entire ragdoll")
 assert(not goremod_IsHiddenPhysBone(body,-1) and not goremod_IsHiddenPhysBone(body,4))

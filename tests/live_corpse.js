@@ -19,7 +19,7 @@ function gore_mod_gib_PhysBone(body,bone,data)
 end
 ${transfer}
 local body={LookupBone=function(_,name) if name=="arm" then return 5 end if name=="leg" then return 9 end end,
- GetModel=function() return "model" end, SetCollisionGroup=function() end}
+ GetModel=function() return "model" end, SetCollisionGroup=function() end,SetNWInt=function(self,key,value) self[key]=value end}
 local owner={goremod_live_cuts={LeftArm={bone="arm",joint=2},RightLeg={bone="leg",joint=3}},
  IsPlayer=function() return false end,GetPos=function() return "origin" end}
 goremod_ApplyLiveMissingLimbs(body,owner)
@@ -52,6 +52,7 @@ ${corpseHook}
 body.goremod_applied_live_cuts={}
 owner.dmg_pos="hit position"
 callback(owner,body)
+assert(body.LambdaGore_VisualWarmup==1,"NPC corpse spawns must enable the brief client visual warmup")
 assert(calls==1 and hidden==8,"Normal NPC death must invoke the cut-transfer pipeline")
 callback(owner,body)
 assert(hidden==8)

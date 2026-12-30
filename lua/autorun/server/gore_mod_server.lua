@@ -176,10 +176,12 @@ hook.Add("EntityTakeDamage", "pai_do_reabilitado",function(npc, dmginfo) --gib s
     end
 end)
 hook.Add("CreateEntityRagdoll", "Replace_shit_Ragdoll", function(owner, ragdoll)
-    -- Jogadores usam o bridge próprio, com o dano salvo em player_gore.lua.
+    -- Jogadores usam o bridge prÃ³prio, com o dano salvo em player_gore.lua.
     if not IsValid(owner) or not IsValid(ragdoll) or owner:IsPlayer() then return end
     if goremod_IsNPCBlacklisted(owner) then return end
     if GetConVar("goremod_enable"):GetBool() then
+        -- Let the client settle the newborn ragdoll before showing live cuts.
+        ragdoll:SetNWInt("LambdaGore_VisualWarmup", 1)
         if GetConVar("goremod_Disable_ragdoll_colision"):GetBool() then
             ragdoll:SetCollisionGroup(COLLISION_GROUP_WEAPON)
         end
