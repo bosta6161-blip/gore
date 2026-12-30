@@ -1,9 +1,9 @@
 "AddonInfo"
 {
-	"name" "ragdoll breaker tool"
-	"author_name" "Author Name"
+	"name" "Lambda Gore - Ragdoll Gore System"
+	"author_name" "Lambda Dev"
 	"info" "{
-	"description": "Description",
+	"description": "Lambda Gore: improved ragdoll gore and dismemberment system.",
 	"type": "tool",
 	"tags": [
 		"build",

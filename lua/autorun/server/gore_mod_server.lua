@@ -1,222 +1,162 @@
-include( "gore_mod/ConVar.lua" )
+include("gore_mod/convar.lua")
+AddCSLuaFile("autorun/client/gore_mod_debug_charple.lua")
+AddCSLuaFile("gore_mod/experimental_milk.lua")
+include("gore_mod/client_gibs_server.lua")
 
-CreateConVar("goremod_killshot_dismember_ratio", "0.5", FCVAR_ARCHIVE, "the higher this is, the harder it is to dismember with a killshot")
-
-CreateConVar("goremod_explosion_limb_gib", "1", FCVAR_ARCHIVE, "toggles dismember upon explosions. only works when the other explosion option is off")
-CreateConVar("goremod_explosion_limb_gib_radius", "250", FCVAR_ARCHIVE, "max distance from explosion to be dismembered")
-CreateConVar("goremod_explosion_limb_gib_ratio", "0.67", FCVAR_ARCHIVE, "the higher this is, the harder it is to dismember with an explosion")
-CreateConVar("goremod_explosion_limb_gib_force", "200", FCVAR_ARCHIVE, "force applied to dismembered limbs upon explosion. tune it if it's too high or low")
-
-local goremod_explosion_limb_bones = {
-    "ValveBiped.Bip01_Head1",
-    "ValveBiped.Bip01_L_Upperarm",
-    "ValveBiped.Bip01_R_Upperarm",
-    "ValveBiped.Bip01_L_Thigh",
-    "ValveBiped.Bip01_R_Thigh",
-}
-
-function goremod_explosion_dismember_limbs(ragdoll, dmg_data)
-    if dmg_data.dmg_pos == nil or dmg_data.dmg_total_damege == nil then return end
-
-    if !ragdoll.gib_bone then
-        ragdoll.gib_bone = {} table.insert(gib_PhysBone_RAGDOLLS, ragdoll)
-    end
-
-    local radius = GetConVar("goremod_explosion_limb_gib_radius"):GetFloat()
-    local ratio = GetConVar("goremod_explosion_limb_gib_ratio"):GetFloat()
-    local base_force = GetConVar("goremod_explosion_limb_gib_force"):GetFloat()
-
-    for _, bone_name in ipairs(goremod_explosion_limb_bones) do
-        local boneID = ragdoll:LookupBone(bone_name)
-        if boneID then
-            local physBone = ragdoll:TranslateBoneToPhysBone(boneID)
-            local maxHealth = ragdoll.gore_mod_boneHealth[physBone]
-            local bonePos = ragdoll:GetBonePosition(boneID)
-            local dist = bonePos:Distance(dmg_data.dmg_pos)
-
-            if maxHealth and dist <= radius and ragdoll.gib_bone[physBone] ~= physBone then
-                ragdoll.gore_mod_boneHealth[physBone] = maxHealth - dmg_data.dmg_total_damege
-
-                if dmg_data.dmg_total_damege >= (maxHealth * ratio) then
-                    local force_dir = bonePos - dmg_data.dmg_pos
-                    if force_dir:Length() < 1 then force_dir = VectorRand() end
-                    force_dir = force_dir:GetNormalized()
-
-                    local limb_dmg_data = {
-                        dmg_type = dmg_data.dmg_type,
-                        dmg_pos = bonePos,
-                        dmg_force = force_dir * base_force,
-                        dmg_dir = force_dir:Angle(),
-                        dmg_total_damege = dmg_data.dmg_total_damege,
-
-                        slice = true,
-                    }
-                    gore_mod_dismember_limb(ragdoll, bone_name, limb_dmg_data)
-                end
-            end
-        end
-    end
-    gore_mod_gib_ragdolll(ragdoll,dmg_data.dmg_force,true)
-end
-
+util.AddNetworkString("LambdaGore_AddBlacklist")
+util.AddNetworkString( "noob_gore_acid_efect" )
 function goremod_do_ragdoll_gib_on_deafh(ragdoll,owner,dmg_data)
+    if not IsValid(ragdoll) or not IsValid(owner) or not dmg_data then return end
+    if owner.is_madness_combat_npc == true then return end
+    if goremod_IsNPCBlacklisted(owner) then return end
+
+    if goremod_model_gap_blacklist[ragdoll:GetModel()] then
+        return
+    end
+    -- Existing live cuts must survive even when the final hit has no usable position.
+    goremod_ApplyLiveMissingLimbs(ragdoll, owner)
+    if goremod_TryLocalizedExplosion(ragdoll, dmg_data, true) then return end
+    -- Shock deaths do not require a hit position or the normal killshot ratio.
+    if goremod_TryShockDeathEffect(ragdoll, owner, dmg_data) then return end
+    if not dmg_data.dmg_pos or dmg_data.dmg_pos == owner:GetPos() then
+        return 
+    end
     if !ragdoll.gib_bone then
         ragdoll.gib_bone = {} table.insert(gib_PhysBone_RAGDOLLS, ragdoll)
     end
 
-    if dmg_data.dmg_type == 64 or dmg_data.dmg_type == 1 and dmg_data.dmg_total_damege > 100 then
-        if GetConVar("goremod_npc_explode_type"):GetInt() == 1 then
-            gore_mod_gib_ragdolll(ragdoll,dmg_data.dmg_force,true)
-        elseif GetConVar("goremod_npc_explode_type"):GetInt() == 2 then
-            goremod_explosion_dismember_limbs(ragdoll,dmg_data)
+    local damageType = dmg_data.dmg_type or 0
+    dmg_data.dmg_total_damege = dmg_data.dmg_total_damege or 0
+    -- Damage types are bit masks. Dissolve and saw hits can also carry crush;
+    -- resolve special deaths before the generic high-damage explosion branch.
+    if bit.band(damageType, DMG_DISSOLVE) ~= 0 or owner.isdissolverd then
+        if GetConVar("goremod_dissolve_efect_EXPEREMENTAL"):GetBool() then
+            ragdoll.nogap, ragdoll.no_limb, ragdoll.no_gibs = true, true, true
+            for i = 0, ragdoll:GetPhysicsObjectCount() - 1 do
+                local phys = ragdoll:GetPhysicsObjectNum(i)
+                if IsValid(phys) then phys:EnableGravity(true) end
+            end
+            local ashPos = ragdoll:GetBonePosition(0) or ragdoll:GetPos()
+            timer.Simple(2, function() goremod_make_dust(ragdoll, ashPos) end)
         end
-    elseif owner.goremod_is_slice_inhalf and owner:LookupBone("ValveBiped.Bip01_Spine2") ~= nil and GetConVar("goremod_sawblade_slice_EXPEREMENTAL"):GetBool()then
+        return
+    elseif (owner.goremod_is_slice_inhalf or (bit.band(damageType, DMG_CRUSH) ~= 0 and bit.band(damageType, DMG_SLASH) ~= 0))
+        and owner:LookupBone("ValveBiped.Bip01_Spine2") ~= nil and GetConVar("goremod_sawblade_slice_EXPEREMENTAL"):GetBool()then
+        -- Do not overwrite the caller's original damage record.
+        dmg_data = table.Copy(dmg_data)
         dmg_data.slice = true 
         dmg_data.dmg_force = Vector(0,0,16000)
         ragdoll:EmitSound( "ambient/machines/slicer" .. math.random(1,4) .. ".wav", 120, 100, 1, CHAN_AUTO ) -- Same as below
         gore_mod_dismember_limb(ragdoll,"ValveBiped.Bip01_Spine2",dmg_data) 
-    elseif dmg_data.dmg_type == 1048576 and owner:LookupBone("ValveBiped.Bip01_Spine") ~= nil and GetConVar("goremod_acid_efect_EXPEREMENTAL"):GetBool() then
+    elseif bit.band(damageType, DMG_ACID) ~= 0 and owner:LookupBone("ValveBiped.Bip01_Spine") ~= nil and GetConVar("goremod_acid_efect_EXPEREMENTAL"):GetBool() then
+        goremod_SetSkeletonAppearance(ragdoll, dmg_data)
         timer.Simple(1, function()
             if not IsValid(ragdoll) then return end
             ragdoll:SetRenderMode(RENDERMODE_TRANSCOLOR)
-                gore_mod_bonemerge_prop(ragdoll,"models/player/skeleton.mdl")
-                ragdoll:SetColor(Color(255, 255, 255, 0))
-                ragdoll.nogap = true 
-                ragdoll.no_limb = true 
-                ragdoll.no_gibs = true 
-                for i = 0, ragdoll:GetPhysicsObjectCount() - 1 do
-			        local colide = ragdoll:GetPhysicsObjectNum( i )
-                    ParticleEffect("blood_impact_green_01",colide:GetPos(), ragdoll:GetAngles(), self)     
-		        end
-                EmitSound( "npc/antlion/antlion_shoot1.wav",ragdoll:GetPos() )
-            end)
-        elseif owner.isdissolverd then
-            if GetConVar("goremod_dissolve_efect_EXPEREMENTAL"):GetBool() then
-                dmg_data.dmg_total_damege = 0
-                ragdoll.nogap = true 
-                ragdoll.no_limb = true 
-                ragdoll.no_gibs = true 
-		        for i = 0, ragdoll:GetPhysicsObjectCount() - 1 do
-			        local colide = ragdoll:GetPhysicsObjectNum( i )
-			        colide:EnableGravity(true )
-		        end
-                timer.Simple(2, function()
-			        if IsValid(ragdoll) then
-                        goremod_make_dust(ragdoll)
-			        end
-		        end)
+            local skeleton = gore_mod_bonemerge_prop(ragdoll,"models/player/skeleton.mdl")
+            if IsValid(skeleton) then
+                skeleton:SetMaterial("") skeleton:SetSkin(2)
+                goremod_HideSkeletonFeet(skeleton)
             end
-        elseif owner:IsOnFire() and GetConVar("goremod_burned_corpse_effect_EXPEREMENTAL"):GetBool() and owner:LookupBone("ValveBiped.Bip01_Spine") ~= nil then --fire efect
-            ragdoll:SetRenderMode(RENDERMODE_TRANSCOLOR)
-
-            ragdoll:SetMaterial("models/charple/charple1_sheet") -- set material		
-            gore_mod_bonemerge_prop(ragdoll,"models/player/charple.mdl")
-            ragdoll:Ignite(15,5)
-            ragdoll:SetColor(Color(255, 255, 255, 255))
+            ragdoll:SetColor(Color(255, 255, 255, 0))
             ragdoll.nogap = true 
             ragdoll.no_limb = true 
             ragdoll.no_gibs = true 
-            local alpha = 255
-            
-		    timer.Simple(3, function()
-
-                if not IsValid(ragdoll) then return end
-
-                timer.Create("PropFadeOut_" .. ragdoll:EntIndex(), 0.05, 100, function()
-                    if not IsValid(ragdoll) then return end
-
-                    alpha = math.max(alpha - 3, 0)
-                    ragdoll:SetColor(Color(255, 255, 255, alpha))
-
-                    if alpha <= 0 then
-                        timer.Remove("PropFadeOut_" .. ragdoll:EntIndex())
-                    end
-                end)
-            end)     
-        else
-            if owner.LeftArmDestroid or owner.RightArmDestroid then
-                dmg_data.slice = true 
-                dmg_data.nogibs = true 
-                if owner.RightArmDestroid then
-                    gore_mod_dismember_limb(ragdoll,"ValveBiped.Bip01_R_Forearm",dmg_data)
-                    hook.Call( "noob_gore_gap", nil,ragdoll,ragdoll:GetModel(),"ValveBiped.Bip01_R_Forearm") --call this hook to make cap based on bone name
-                end
-                if owner.LeftArmDestroid then
-                    gore_mod_dismember_limb(ragdoll,"ValveBiped.Bip01_L_Forearm",dmg_data)
-                    hook.Call( "noob_gore_gap", nil,ragdoll,ragdoll:GetModel(),"ValveBiped.Bip01_L_Forearm") --call this hook to make cap based on bone name
-                end
+            for i = 0, ragdoll:GetPhysicsObjectCount() - 1 do
+                local colide = ragdoll:GetPhysicsObjectNum( i )
+                ParticleEffect("blood_impact_green_01",colide:GetPos(), ragdoll:GetAngles(), self)     
             end
-            dmg_data.slice = false  
-            if dmg_data.dmg_force == nil  then
-                return 
-            end
-
-            local PhysicsBone
-            if dmg_data.dmg_type and bit.band(dmg_data.dmg_type, DMG_FALL) > 0 then
-                -- fall damage bullcrap (look at player_gore.lua)
-                PhysicsBone = gore_mod_GetClosestPhysBone_on_ragdoll(ragdoll,dmg_data.dmg_pos)
-            elseif table.HasValue( gore_mod_slice_damege,dmg_data.dmg_type) then
-                PhysicsBone = gore_mod_GetClosestPhysBone_on_ragdoll(ragdoll,dmg_data.dmg_pos) --get hit physbone
-            else
-                PhysicsBone = gore_mod_GetClosestPhysBone(ragdoll,dmg_data).PhysicsBone
-            end
-            local bone = ragdoll:TranslatePhysBoneToBone(PhysicsBone)
-            local bone_name = ragdoll:GetBoneName( bone ) 	
-
-            if GetConVar("goremod_debug"):GetBool() then
-                print(bone_name.."is hit")
-            end
-
-            local maxHealth = ragdoll.gore_mod_boneHealth[PhysicsBone]
-            local killshot_ratio = GetConVar("goremod_killshot_dismember_ratio"):GetFloat()
-            local isKillshotDismember = maxHealth and killshot_ratio > 0 and dmg_data.dmg_total_damege >= (maxHealth * killshot_ratio)
-
-            if maxHealth then
-				ragdoll.gore_mod_boneHealth[PhysicsBone] = maxHealth - dmg_data.dmg_total_damege
-			end
-
-            if GetConVar("goremod_debug"):GetBool() then
-                print(bone_name.." killshot dmg "..dmg_data.dmg_total_damege.."/".. (maxHealth or -1) .." (needs ".. ((maxHealth or 0) * killshot_ratio) ..")")
-            end
-
-            if isKillshotDismember and ragdoll.gib_bone[PhysicsBone] ~= PhysicsBone then 
-                if table.HasValue( gore_mod_slice_damege,dmg_data.dmg_type) or bone_name == "ValveBiped.Bip01_Spine2" then
-                    dmg_data.slice = true 
-                else
-                    ParticleEffect("blood_advisor_puncture", ragdoll:GetBonePosition(bone), ragdoll:GetAngles(), self)                
-                end
-                gore_mod_dismember_limb(ragdoll,bone_name,dmg_data) 
-
-                -- a fatal fall targets both legs
-                if dmg_data.dmg_type and bit.band(dmg_data.dmg_type, DMG_FALL) > 0 then
-                    local mirrored_name = nil
-                    if bone_name:find("_L_") then
-                        mirrored_name = bone_name:gsub("_L_", "_R_")
-                    elseif bone_name:find("_R_") then
-                        mirrored_name = bone_name:gsub("_R_", "_L_")
-                    end
-
-                    if mirrored_name and ragdoll:LookupBone(mirrored_name) then
-                        local mirror_bone_id = ragdoll:LookupBone(mirrored_name)
-                        local mirror_physbone = ragdoll:TranslateBoneToPhysBone(mirror_bone_id)
-                        local mirror_maxHealth = ragdoll.gore_mod_boneHealth[mirror_physbone]
-
-                        if mirror_maxHealth then
-                            ragdoll.gore_mod_boneHealth[mirror_physbone] = mirror_maxHealth - dmg_data.dmg_total_damege
-                        end
-
-                        if mirror_maxHealth and dmg_data.dmg_total_damege >= (mirror_maxHealth * killshot_ratio) and ragdoll.gib_bone[mirror_physbone] ~= mirror_physbone then
-                            gore_mod_dismember_limb(ragdoll,mirrored_name,dmg_data)
-                        end
-                    end
-                end
-            end
+            EmitSound( "npc/antlion/antlion_shoot1.wav",ragdoll:GetPos() )
+        end)
+    elseif bit.band(damageType, DMG_BLAST) ~= 0 or (bit.band(damageType, DMG_CRUSH) ~= 0 and dmg_data.dmg_total_damege > 100) then
+        if GetConVar("goremod_npc_explode_type"):GetInt() == 1 then
+            gore_mod_gib_ragdolll(ragdoll,dmg_data.dmg_force,true,dmg_data)
         end
+    elseif owner:IsOnFire() and GetConVar("goremod_burned_corpse_effect_EXPEREMENTAL"):GetBool() and owner:LookupBone("ValveBiped.Bip01_Spine") ~= nil then --fire efect
+        ragdoll:SetRenderMode(RENDERMODE_TRANSCOLOR)
+
+        ragdoll:SetMaterial("models/charple/charple1_sheet") -- set material		
+        gore_mod_bonemerge_prop(ragdoll,"models/player/charple.mdl")
+        ragdoll:Ignite(15,5)
+        ragdoll:SetColor(Color(255, 255, 255, 255))
+        ragdoll.nogap = true 
+        ragdoll.no_limb = true 
+        ragdoll.no_gibs = true 
+        local alpha = 255
+        
+        timer.Simple(3, function()
+
+            if not IsValid(ragdoll) then return end
+
+            local timerName = "PropFadeOut_" .. ragdoll:EntIndex()
+            timer.Create(timerName, 0.05, 100, function()
+                if not IsValid(ragdoll) then timer.Remove(timerName) return end
+
+                alpha = math.max(alpha - 3, 0)
+                ragdoll:SetColor(Color(255, 255, 255, alpha))
+
+                if alpha <= 0 then
+                    timer.Remove(timerName)
+                end
+            end)
+        end)     
+    else
+        dmg_data.slice = false  
+        if dmg_data.dmg_force == nil  then
+            return 
+        end
+
+        local PhysicsBone
+        if table.HasValue( gore_mod_slice_damege,dmg_data.dmg_type) then
+            PhysicsBone = gore_mod_GetClosestPhysBone_on_ragdoll(ragdoll,dmg_data.dmg_pos) --get hit physbone
+        else
+            PhysicsBone = gore_mod_GetClosestPhysBone(ragdoll,dmg_data).PhysicsBone
+        end
+        if not PhysicsBone or PhysicsBone < 0 then return end
+        local bone = ragdoll:TranslatePhysBoneToBone(PhysicsBone)
+        if not bone or bone < 0 then return end
+        local bone_name = ragdoll:GetBoneName( bone ) 	
+        if not isstring(bone_name) or bone_name == "" or bone_name == "__INVALIDBONE__" then return end
+
+        if GetConVar("goremod_debug"):GetBool() then
+            print(bone_name.."is hit")
+        end
+
+        local maxHealth = ragdoll.gore_mod_boneHealth[PhysicsBone]
+        local killshot_ratio = GetConVar("goremod_killshot_dismember_ratio"):GetFloat()
+        local isKillshotDismember = maxHealth and killshot_ratio > 0 and dmg_data.dmg_total_damege >= (maxHealth * killshot_ratio)
+
+        if maxHealth then
+            ragdoll.gore_mod_boneHealth[PhysicsBone] = maxHealth - dmg_data.dmg_total_damege
+        end
+
+        if GetConVar("goremod_debug"):GetBool() then
+            print(bone_name.." killshot dmg "..dmg_data.dmg_total_damege.."/".. (maxHealth or -1) .." (needs ".. ((maxHealth or 0) * killshot_ratio) ..")")
+        end
+
+        if isKillshotDismember and ragdoll.gib_bone[PhysicsBone] ~= PhysicsBone then 
+            if table.HasValue( gore_mod_slice_damege,dmg_data.dmg_type) or bone_name == "ValveBiped.Bip01_Spine2" then
+                dmg_data.slice = true 
+            else
+                if not goremod_ShouldSuppressBlood(ragdoll, dmg_data) then ParticleEffect("blood_advisor_puncture", ragdoll:GetBonePosition(bone), ragdoll:GetAngles(), self) end
+            end
+            gore_mod_dismember_limb(ragdoll,bone_name,dmg_data) 
+        end
+    end
 end
 hook.Add("EntityTakeDamage", "pai_do_reabilitado",function(npc, dmginfo) --gib script
     if npc:IsNPC() then
+        -- Single-player can create client-only corpses when Keep Corpses is off.
+        -- Our CreateEntityRagdoll damage/gib pipeline needs a server ragdoll.
+        -- Set this before lethal damage is processed, including the first hit.
+        if game.SinglePlayer() and GetConVar("goremod_enable"):GetBool()
+            and not npc.is_madness_combat_npc and not goremod_IsNPCBlacklisted(npc)
+            and not goremod_model_gap_blacklist[npc:GetModel()] then
+            npc:SetShouldServerRagdoll(true)
+        end
         npc.dmg_pos = dmginfo:GetDamagePosition()
         npc.dmg_type = dmginfo:GetDamageType()
+        npc.goremod_stunstick_damage = goremod_IsStunstickDamage(dmginfo)
         npc.dmg_force = dmginfo:GetDamageForce()
         npc.dmg_dir = dmginfo:GetDamageForce():Angle()
         npc.dmg_total_damege = dmginfo:GetDamage()
@@ -236,11 +176,16 @@ hook.Add("EntityTakeDamage", "pai_do_reabilitado",function(npc, dmginfo) --gib s
     end
 end)
 hook.Add("CreateEntityRagdoll", "Replace_shit_Ragdoll", function(owner, ragdoll)
-    if owner.is_madness_combat_npc == true then return end
+    -- Jogadores usam o bridge próprio, com o dano salvo em player_gore.lua.
+    if not IsValid(owner) or not IsValid(ragdoll) or owner:IsPlayer() then return end
+    if goremod_IsNPCBlacklisted(owner) then return end
     if GetConVar("goremod_enable"):GetBool() then
-        ragdoll:SetCollisionGroup(COLLISION_GROUP_WEAPON)
+        if GetConVar("goremod_Disable_ragdoll_colision"):GetBool() then
+            ragdoll:SetCollisionGroup(COLLISION_GROUP_WEAPON)
+        end
         local dmg_data = {
             dmg_type = owner.dmg_type,
+            stunstick = owner.goremod_stunstick_damage == true,
             dmg_pos = owner.dmg_pos,
             dmg_force = owner.dmg_force,
             dmg_dir = owner.dmg_dir,
@@ -250,17 +195,15 @@ hook.Add("CreateEntityRagdoll", "Replace_shit_Ragdoll", function(owner, ragdoll)
 
         gore_mod_ApplyCorpseEffects(ragdoll)
         goremod_do_ragdoll_gib_on_deafh(ragdoll,owner,dmg_data)
-
-
     end
 end)
 
 
 hook.Add("OnEntityCreated", "On_shit_ent_is_created", function(ragdoll)
     if GetConVar("goremod_enable"):GetBool() then 
-		if GetConVar("goremod_can_gib_only_npc_corpse"):GetBool() and ragdoll:GetClass() == "prop_ragdoll" then 
+		if not GetConVar("goremod_can_gib_only_npc_corpse"):GetBool() and ragdoll:GetClass() == "prop_ragdoll" then
 			timer.Simple(0, function()
-				if IsValid(ragdoll) and not ragdoll.destructible_Corpse then
+				if IsValid(ragdoll) and not ragdoll.destructible_Corpse and not (goremod_npc_blacklist[string.lower(ragdoll:GetModel() or "")]) then
 					gore_mod_ApplyCorpseEffects(ragdoll) 
 				end
 			end)
@@ -268,8 +211,11 @@ hook.Add("OnEntityCreated", "On_shit_ent_is_created", function(ragdoll)
 	end
 end)
 include( "gore_mod/function.lua" )
+include( "gore_mod/blast_limbs.lua" )
+include( "gore_mod/shock_death.lua" )
 include( "gore_mod/damege.lua" )
 include( "gore_mod/giblist.lua" )
 include( "gore_mod/hook.lua" )
 include( "gore_mod/livedismenber.lua" )
 include( "gore_mod/player_gore.lua" )
+include( "gore_mod/npc_customization.lua" )

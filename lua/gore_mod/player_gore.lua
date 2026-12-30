@@ -1,5 +1,13 @@
 local goremod_player_death_info = {}
 
+-- Evita reter jogadores desconectados e dano de uma vida anterior.
+hook.Add("PlayerDisconnected", "GoreMod_ClearPlayerDamage", function(ply)
+    goremod_player_death_info[ply] = nil
+end)
+hook.Add("PlayerSpawn", "GoreMod_ResetPlayerDamage", function(ply)
+    goremod_player_death_info[ply] = nil
+end)
+
 -- Cache last damage info for each player
 hook.Add("EntityTakeDamage", "GoreMod_CachePlayerDamage", function(target, dmginfo)
     if target:IsPlayer() and GetConVar("goremod_enable"):GetBool() then
@@ -63,7 +71,7 @@ hook.Add("CreateEntityRagdoll", "GoreMod_ApplyToPlayerRagdoll", function(owner, 
             is_player = true,
             slice = false 
         }
-
+        gore_mod_ApplyCorpseEffects(ragdoll)
         goremod_do_ragdoll_gib_on_deafh(ragdoll,owner,dmg_data)
         goremod_player_death_info[owner] = nil
     end

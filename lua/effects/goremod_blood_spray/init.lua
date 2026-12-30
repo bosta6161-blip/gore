@@ -24,14 +24,14 @@ local particle_force = 200
 local particle_pulsate_max_force = 100
 local particle_pulsate_speed_mult = 8
 
-local particle_reps_stream = 300
+local particle_reps_stream = 180
 local particle_reps_burst = 150
 
 local particle_fps = 60
-local particle_lifetime = 8
+local particle_lifetime = 5
 
-local stream_particle_lifetime = 8
-local burst_particle_lifetime = 8
+local stream_particle_lifetime = 5
+local burst_particle_lifetime = 5
 
 -- Decal:
 local decal_scale = 0.2
@@ -95,7 +95,11 @@ local function GetLimbMultiplier(boneName)
     return 1
 end
 
+local material_sets = {}
 local function make_materials(tbl)
+    -- Material handles are reusable; avoid resolving them for every wound.
+    local key = table.concat(tbl, "|")
+    if material_sets[key] then return material_sets[key] end
     local materials = {}
 
     for _,v in ipairs(tbl) do
@@ -103,6 +107,7 @@ local function make_materials(tbl)
         table.insert(materials, imat)
     end
     
+    material_sets[key] = materials
     return materials
 end
 
@@ -124,24 +129,79 @@ local function SpawnCollisionParticle(pos,shitColor)
         mist:SetRollDelta(0)
         mist:SetAirResistance(1)
         mist:SetGravity(Vector(math.Rand(-20, 20), math.Rand(-20, 20), math.Rand(10, -10)))
-        mist:SetColor(shitColor)
+        mist:SetColor(shitColor.r, shitColor.g, shitColor.b)
         mist:SetCollide(true)
     end
     emitter:Finish()
 end
                     
-local blood_water_color = Color(255, 23, 2)
+local nextStreamID = 0
 
 local min_strenght = 0.25
 
-function EFFECT:Init(data)
-    local ent = data:GetEntity()
-    
-    if not IsValid(ent) then return end
+-- Replicated server ConVars may not exist on the client yet. Do not create
+-- local ConVars with these names or cache a missing result: replication must
+-- remain authoritative once the server values arrive.
+local function BloodFloat(name, default)
+    local cv = GetConVar(name)
+    return cv and cv:GetFloat() or default
+end
 
+local function BloodBool(name, default)
+    local cv = GetConVar(name)
+    if cv then return cv:GetBool() end
+    return default
+end
+
+local function SourceTransform(ent, attachment)
+    if not IsValid(ent) then return nil, nil, "removed" end
+    if ent:GetNWBool("LambdaGore_ShockDeath", false) then return nil, nil, "removed" end
+    if ent:IsDormant() then return nil, nil, "removed" end
+    if not attachment then return ent:GetPos(), ent:GetForward() * -1 end
+    if attachment.anchor < 0 or attachment.anchor >= ent:GetBoneCount() then return end
+    local scale = ent:GetManipulateBoneScale(attachment.anchor)
+    if scale:LengthSqr() == 0 then return nil, nil, "removed" end
+    local matrix = ent:GetBoneMatrix(attachment.anchor)
+    if not matrix then return end
+    if matrix:GetScale():LengthSqr() < 0.000001 then return nil, nil, "removed" end
+    local angles = matrix:GetAngles()
+    local position = LocalToWorld(attachment.offset, angle_zero, matrix:GetTranslation(), angles)
+    local direction = Vector(attachment.direction.x, attachment.direction.y, attachment.direction.z)
+    direction:Rotate(angles)
+    direction:Normalize()
+    return position, direction
+end
+
+function EFFECT:Init(data)
     local flags = data:GetFlags()
+    local source = data:GetEntity()
+    self.BloodFlags = flags
+    self.SourceIndex = IsValid(source) and source:EntIndex() or nil
+    self.SourceDeadline = CurTime() + 2
+    if bit.band(flags, 128) ~= 0 then
+        -- GetEntIndex is not exposed on CEffectData in every game build.
+        -- Tracked effects carry the source index in a standard integer field.
+        if type(data.GetDamageType) == "function" then
+            local index = data:GetDamageType()
+            if isnumber(index) and index > 0 and index <= 65535 and index == math.floor(index) then self.SourceIndex = index end
+        end
+        self.BloodAttachment = {anchor = math.floor(data:GetMagnitude() + 0.5), bone = math.floor(data:GetRadius() + 0.5),
+            offset = data:GetStart(), direction = data:GetNormal(), position = data:GetOrigin()}
+    end
+    self.WaitingSource = self.SourceIndex ~= nil
+    self:StartStream(source)
+end
+
+function EFFECT:StartStream(ent)
+    if not IsValid(ent) or ent:IsDormant() then return end
+    if self.BloodAttachment and (self.BloodAttachment.anchor >= ent:GetBoneCount() or self.BloodAttachment.bone >= ent:GetBoneCount()) then return end
+    self.WaitingSource = false
+    local flags = self.BloodFlags or 0
+    -- Materiais e cor pertencem a este efeito; timers simultâneos não os compartilham.
+    local blood_water_color = Color(255, 23, 2)
+    local decal_mats, particle_mats
     
-    if flags == 1 then --it's just works :)
+    if bit.band(flags, 1) ~= 0 then
         local particles = {
             "decals/goremod_trail_yellow",
         }
@@ -162,21 +222,24 @@ function EFFECT:Init(data)
     end
 
     -- Apply reps multiplier to particle count
-    local reps_multiplier = GetConVar("goremod_blood_stream_reps_multiplier"):GetFloat()
-    self.reps = math.floor((particle_reps_stream or 0) * reps_multiplier)
+    local reps_multiplier = math.max(0, BloodFloat("goremod_blood_stream_reps_multiplier", 1))
+    self.reps = math.Clamp(math.floor((particle_reps_stream or 0) * reps_multiplier), 0, 1800)
+    if self.reps == 0 then return end
 
     -- Get customizable values as LOCAL variables so they're captured in timer closure
-    local size_mult = GetConVar("goremod_stream_size"):GetFloat()
-    local force_mult = GetConVar("goremod_stream_force"):GetFloat()
-    local spread_angle = GetConVar("goremod_stream_spread"):GetFloat()
-    local density = GetConVar("goremod_stream_density"):GetFloat()
+    local size_mult = BloodFloat("goremod_stream_size", 1)
+    local force_mult = BloodFloat("goremod_stream_force", 1)
+    local spread_angle = BloodFloat("goremod_stream_spread", 5)
+    local density = math.max(0.1, BloodFloat("goremod_stream_density", 1))
     
     -- NEW: Get bone name for limb multiplier
     local boneName = ""
-    if IsValid(ent) and ent.bloodstream_lastdmgbone then
-        boneName = ent:GetBoneName(ent.bloodstream_lastdmgbone)
+    local sourceBone = self.BloodAttachment and self.BloodAttachment.bone or ent.bloodstream_lastdmgbone
+    if isnumber(sourceBone) and sourceBone >= 0 and sourceBone < ent:GetBoneCount() then
+        boneName = ent:GetBoneName(sourceBone) or ""
     end
     local limb_mult = GetLimbMultiplier(boneName)
+    if limb_mult <= 0 then return end
     
     -- Apply limb multiplier ONLY to force and density (frequency)
     force_mult = force_mult * limb_mult
@@ -184,40 +247,64 @@ function EFFECT:Init(data)
     
     -- Density now controls how often spurts happen (lower = more frequent)
     -- Convert density to delay: density 1 = normal, density 0.1 = very frequent, density 5 = very slow
-    local spurt_delay = math.Rand(0.5, 5) / (particle_fps * density)
+    local spurt_delay = math.max(0.01, math.Rand(0.75, 2.5) * density / particle_fps)
+    self.StreamDuration = self.reps * spurt_delay
 
     self.StartTime = CurTime()
-    self.CurrentPos = ent:GetPos()
+    self.CurrentPos = SourceTransform(ent, self.BloodAttachment)
+        or (self.BloodAttachment and self.BloodAttachment.position) or ent:GetPos()
     self.CurrentStrenght = 1
     self:UpdateExtraForce()
 
     -- Create unique timer name to prevent conflicts in multiplayer
-    self.timername = "NextGen4BloodStreamTimer_" .. ent:EntIndex() .. "_" .. CurTime()
+    nextStreamID = nextStreamID + 1
+    self.timername = "NextGen4BloodStreamTimer_" .. ent:EntIndex() .. "_" .. nextStreamID
     local emitter = ParticleEmitter(self.CurrentPos, false)
-    
-    if not emitter then return end
+
+    if not emitter or self.reps <= 0 then
+        if emitter then emitter:Finish() end
+        return
+    end
 
     -- Play squirt sound
-    sound.Play(table.Random(squrt_sounds), ent:GetPos(), sound_level2, math.Rand(95, 105), GetConVar("goremod_squirt_sound_volume"):GetFloat())
+    sound.Play(table.Random(squrt_sounds), self.CurrentPos, sound_level2, math.Rand(95, 105), BloodFloat("goremod_squirt_sound_volume", 1))
 
     -- Store self reference for timer callback
     local effect_self = self
     local reps = self.reps
-    
+    local sound_every = math.max(1, math.floor(reps / 12))
+    local rep_index = 0
+    local finished = false
+    local function Finish()
+        if not finished then finished = true emitter:Finish() end
+    end
+
     timer.Create(self.timername, spurt_delay, reps, function()
-        if not IsValid(ent) or not emitter then
-            if emitter then emitter:Finish() end
+        if not IsValid(ent) or not BloodBool("goremod_blood", true) then
+            Finish()
             timer.Remove(effect_self.timername)
             return
         end
-        -- Play squirt sound again
-        sound.Play(table.Random(squrt_sounds), ent:GetPos(), sound_level2, math.Rand(95, 105), GetConVar("goremod_squirt_sound_volume"):GetFloat())
-
-        ent.CurrentPos = ent:GetPos()
+        rep_index = rep_index + 1
+        local position, direction, reason = SourceTransform(ent, effect_self.BloodAttachment)
+        if not position then
+            if reason == "removed" then Finish() timer.Remove(effect_self.timername)
+            elseif rep_index >= reps then Finish() end
+            return
+        end
+        effect_self.CurrentPos = position
+        if rep_index == 1 or rep_index % sound_every == 0 then
+            sound.Play(table.Random(squrt_sounds), position, sound_level2, math.Rand(95, 105), BloodFloat("goremod_squirt_sound_volume", 1))
+        end
 
         local length = math.Rand(particle_length_random.min, particle_length_random.max)
 
-        local particle = emitter:Add(table.Random(particle_mats), ent.CurrentPos)
+        local particle = emitter:Add(table.Random(particle_mats), position)
+        -- Add pode falhar quando o cliente atinge o limite de partículas.
+        if not particle then
+            if rep_index >= reps then Finish() end
+            return
+        end
             
             -- Use default particle lifetime
             particle:SetDieTime(particle_lifetime * effect_self.CurrentStrenght)
@@ -231,7 +318,7 @@ function EFFECT:Init(data)
             particle:SetGravity(Vector(0, 0, -particle_gravity))
             
             -- Calculate base velocity with force multiplier (includes limb_mult)
-            local base_velocity = ent:GetForward() * -(particle_force + effect_self.ExtraForce) * effect_self.CurrentStrenght * force_mult
+            local base_velocity = direction * (particle_force + effect_self.ExtraForce) * effect_self.CurrentStrenght * force_mult
             
             -- Add spread/FOV to velocity
             if spread_angle > 0 then
@@ -240,9 +327,10 @@ function EFFECT:Init(data)
                 local random_yaw = math.Rand(-spread_rad, spread_rad)
                 
                 -- Create spread direction
-                local forward = ent:GetForward()
-                local right = ent:GetRight()
-                local up = ent:GetUp()
+                local basis = direction:Angle()
+                local forward = direction
+                local right = basis:Right()
+                local up = basis:Up()
                 
                 -- Apply random angles for spread
                 local spread_dir = forward + (right * math.sin(random_yaw)) + (up * math.sin(random_pitch))
@@ -250,19 +338,19 @@ function EFFECT:Init(data)
                 
                 -- Apply spread direction to velocity
                 local velocity_magnitude = base_velocity:Length()
-                base_velocity = spread_dir * -velocity_magnitude
+                base_velocity = spread_dir * velocity_magnitude
             end
             
             particle:SetVelocity(base_velocity)
             
             particle:SetCollide(true)
             particle:SetCollideCallback(function(_, pos, normal,hitnormal)
-                if bit.band(util.PointContents(pos),CONTENTS_WATER) == CONTENTS_WATER and GetConVar("goremod_blood_do_decal"):GetBool() then
+                if bit.band(util.PointContents(pos),CONTENTS_WATER) == CONTENTS_WATER and BloodBool("goremod_blood_do_decal", true) then
                     SpawnCollisionParticle(particle:GetPos(),blood_water_color)
                     particle:SetDieTime(0)
-                elseif math.random(1, impact_chance) == 1 and (effect_self.CurrentStrenght or min_strenght) > 0.2 and GetConVar("goremod_blood_do_decal"):GetBool() == true then
+                elseif math.random(1, impact_chance) == 1 and (effect_self.CurrentStrenght or min_strenght) > 0.2 and BloodBool("goremod_blood_do_decal", true) then
                     -- Play blood drip sound
-                    sound.Play(table.Random(drip_sounds), pos, sound_level, math.Rand(95, 105), GetConVar("goremod_blood_sound_volume"):GetFloat())
+                    sound.Play(table.Random(drip_sounds), pos, sound_level, math.Rand(95, 105), BloodFloat("goremod_blood_sound_volume", 1))
                     
                     -- Apply size multiplier to decal size (NO limb multiplier)
                     local decal_size = decal_scale * size_mult
@@ -270,7 +358,7 @@ function EFFECT:Init(data)
                 end
             end)
 
-        if timer.RepsLeft(effect_self.timername) == 0 then emitter:Finish() end
+        if rep_index >= reps then Finish() end
     end)
 end
 
@@ -279,11 +367,18 @@ function EFFECT:UpdateExtraForce()
 end
 
 function EFFECT:Think()
+    if self.WaitingSource then
+        if CurTime() >= self.SourceDeadline then self.WaitingSource = false return false end
+        local source = self.SourceIndex and Entity(self.SourceIndex) or nil
+        if not IsValid(source) then return true end
+        self:StartStream(source)
+        if self.WaitingSource then return true end
+    end
 	if not self.timername then return false end
 
     if timer.Exists(self.timername) then
         local lifetime = CurTime() - self.StartTime
-        local dietime = self.reps * (1 / particle_fps)
+        local dietime = math.max(0.05, self.StreamDuration)
         self.CurrentStrenght = math.Clamp(1 - (lifetime / dietime) * (1 - min_strenght), 0, 1)
 
         self:UpdateExtraForce()
@@ -295,9 +390,3 @@ end
 
 function EFFECT:Render() end
 
--- Cleanup timers on effect removal for multiplayer stability
-hook.Add("EntityRemoved", "NextGen4BloodStream_Cleanup", function(ent)
-    if ent.nextgen4_bloodstream_timer then
-        timer.Remove(ent.nextgen4_bloodstream_timer)
-    end
-end)

@@ -1,0 +1,14 @@
+{
+  "title": "Lambda Gore - Ragdoll Gore System",
+  "type": "tool",
+  "tags": ["build", "scenic"],
+  "ignore": [
+    "tests/*",
+    "*.py",
+    "*.md",
+    ".git/*",
+    ".gitignore",
+    ".gitattributes",
+    "addon.txt"
+  ]
+}

@@ -1,104 +1,52 @@
-net.Receive( "noob_gore_benemerge", function()
+-- Detached limbs use the native server ragdoll and replicated bone scales.
+-- Client-only blood particles for the acid effect remain here.
+net.Receive( "noob_gore_acid_efect", function( len, ply )
     local ent = net.ReadEntity()
-    local bonename = net.ReadString()
-	local ragdoll_parent = net.ReadEntity()
-	if not ragdoll_parent:IsValid() then
-		return 
-	end
-	local ragdoll = ClientsideModel( ragdoll_parent:GetModel() )		-- Create a ragdoll using the player's model
-	ragdoll:SetNoDraw(true)
-	ragdoll:DrawShadow( true )
-
-	if IsValid(ent) then
-		ragdoll:SetSkin( ent:GetSkin() )
-		ragdoll:SetColor(ent:GetColor())
-	end
-	ragdoll:SetLOD(0)
-	--ragdoll:SnatchModelInstance(ent)
-	ragdoll:SetupBones()
-	timer.Simple(0, function()
-		if IsValid(ragdoll_parent) and IsValid(ragdoll) then
-			ragdoll:SetParent(ragdoll_parent)
-			ragdoll:SetNoDraw(false)
-			ragdoll:AddEffects(EF_BONEMERGE)
-			ragdoll.is_a_ragdoll_gib = true 
-			ragdoll.slice_gib = {} 
-			ragdoll.main_bone = ragdoll:LookupBone(bonename)
-			ragdoll.slice_gib[ragdoll.main_bone] = ragdoll.main_bone
-			for i = 1, #ragdoll_parent:GetBodyGroups() do
-				ragdoll:SetBodygroup(i, ragdoll_parent:GetBodygroup(i))
-			end
-			sigma_children2(ragdoll,ragdoll:LookupBone(bonename))
-
-			ragdoll:AddCallback("BuildBonePositions",GibCallback)
-		end
-	end)	
+	goremod_acid_cl(ent)
 end )
 
-/*
-hook.Add("CreateClientsideRagdoll", "CreateClientsideRagdoll_Ent", function( ent, rag )
-	local main_bone = 6
-	rag.is_a_ragdoll_gib = true 
-    rag.slice_gib = {} 
-	rag.main_bone = main_bone
-	rag.slice_gib[main_bone] = main_bone
-    sigma_children2(rag,main_bone)
-    local PhysBone = rag:TranslateBoneToPhysBone(main_bone)
-	for i=0, rag:GetPhysicsObjectCount() - 1 do -- "ragdoll" being a ragdoll entity
-		local bone = rag:TranslatePhysBoneToBone(i)
-		if rag.slice_gib[bone] ~= bone then
+function goremod_acid_cl(ent)
+    if IsValid(ent) then
+        local boneCount = ent:GetBoneCount()
+        -- Um emissor por efeito, em vez de um emissor por partícula.
+        local emitter = ParticleEmitter(ent:GetPos())
+        if not emitter then return end
 
+		for i = 0, boneCount - 1 do
+			local pos = ent:GetBonePosition(i)
+
+			if pos then
+				for i=1,math.random(1,5) do
+					
+					if emitter then
+						local particle = emitter:Add("effects/blood2", pos)
+
+						if particle then
+							particle:SetDieTime( 6 )
+
+							particle:SetStartAlpha( math.random( 200, 255 ) )
+							particle:SetColor(0,255,0)
+							particle:SetStartSize(math.Rand(1, 2.5))
+
+							particle:SetEndAlpha( 0 )
+							particle:SetEndSize( 1 )
+							particle:SetVelocityScale(true)
+							particle:SetLighting( true)
+
+							particle:SetGravity( Vector( 0, 0, -350 ) )
+							particle:SetVelocity(Vector( math.random(-40,40), math.random(-40,40), math.random(50,140) ))
+							particle:SetCollide( true )	
+							particle:SetCollideCallback(function(_, pos, normal,hitnormal)
+								if bit.band(util.PointContents(pos),CONTENTS_WATER) == CONTENTS_WATER then
+									particle:SetDieTime(0)
+								end
+							end)
+						end 
+
+					end
+				end
+			end
 		end
-	end
-	rag:AddCallback("BuildBonePositions",GibCallback)
-	--rag:Remove()
-end)
-*/
-
-function colideBone2(ragdoll,phys_bone)
-	local colide = ragdoll:GetPhysicsObjectNum( phys_bone ) --get bone id
-	colide:EnableCollisions(false)
-	colide:SetMass(0)
-	colide:EnableDrag(false )
-	colide:SetMaterial("gmod_silent")
-	colide:Sleep()
-	colide:EnableMotion(false)
-	colide:SetBuoyancyRatio(0)
-	colide:AddGameFlag(1024) 
-	colide:EnableGravity(false)
-end
-function sigma_children2(ragdoll,bone_id) --get children bones
-	local children = ragdoll:GetChildBones(bone_id)
-	for _, child in ipairs(children) do  --no more shit code
-
-		ragdoll.slice_gib[child] = child
-		sigma_children2(ragdoll,child)
+        emitter:Finish()
 	end
 end
-
-function GibCallback(myself, boneCount)
-	for i = 0, boneCount - 1 do
-		if myself.slice_gib[i] ~= i and myself.main_bone ~= nil then
-			local mat = myself:GetBoneMatrix( i )
-			if ( !mat ) then continue end
-			local Pos = myself:GetBoneMatrix(myself.main_bone):GetTranslation()
-	
-			mat:Scale( vector_origin ) //vector_origin = Vector( 0, 0, 0 )
-			mat:SetTranslation( Pos )
-			myself:SetBoneMatrix( i, mat )
-		end
-	end
-	if not myself:GetParent():IsValid() then
-		myself:SetNoDraw(false)
-		myself:Remove() 
-		return 
-	end
-end
-
-hook.Add("PreCleanupMap", "Ragdoll_GibsCleanup", function()
-	for _, ragdoll in ipairs(ents.GetAll()) do
-        if ragdoll.is_a_ragdoll_gib then
-			ragdoll:Remove()
-        end
-    end
-end)

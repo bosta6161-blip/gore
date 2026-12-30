@@ -1,16 +1,16 @@
-/*-----------------------------------------------
-	*** Copyright (c) 2012-2026 by DrVrej, All rights reserved. ***
-	No parts of this code or any of its contents may be reproduced, copied, modified or adapted,
-	without the prior written consent of the author, unless otherwise indicated for stand-alone materials.
------------------------------------------------*/
-/*--------------------------------------
-	-- Common Blood Types --
-	Red 		= Color(130, 19, 10)
-	Yellow 		= Color(255, 221, 35)
+--[[
+    *** Copyright (c) 2012-2026 by DrVrej, All rights reserved. ***
+    No parts of this code or any of its contents may be reproduced, copied, modified or adapted,
+    without the prior written consent of the author, unless otherwise indicated for stand-alone materials.
+]]
+--[[
+    -- Common Blood Types --
+    Red       = Color(130, 19, 10)
+    Yellow    = Color(255, 221, 35)
 
-	-- Example --
-	effectBlood:SetColor(VJ.Color2Byte(Color(130, 19, 10)))
---------------------------------------*/
+    -- Example --
+    effectBlood:SetColor(VJ.Color2Byte(Color(130, 19, 10)))
+]]
 local color_red = Color(185, 40, 27)
 ---------------------------------------------------------------------------------------------------------------------------------------------
 function EFFECT:Init(data)
@@ -18,10 +18,12 @@ function EFFECT:Init(data)
 	local scale = data:GetScale()
 
 	local emitter = ParticleEmitter(origin)
+	-- Particle allocation can fail when many gore effects are active.
+	if not emitter then return end
 	
 	-- Blood mist
 	for _ = 0, 8 do
-		local mist = emitter:Add("particle/smokesprites_0009" .. math.random(1, 9), origin)
+		local mist = emitter:Add("particle/smokesprites_000" .. math.random(1, 9), origin)
 		if mist then
 			mist:SetVelocity(Vector(math.random(-20, 20), math.random(-20, 20), math.random(-30, 30)))
 			mist:SetDieTime(math.Rand(2.2, 2.4))
@@ -33,7 +35,7 @@ function EFFECT:Init(data)
 			mist:SetRollDelta(0)
 			mist:SetAirResistance(1)
 			mist:SetGravity(Vector(math.Rand(-20, 20), math.Rand(-20, 20), math.Rand(10, -10)))
-			mist:SetColor(color_red)
+			mist:SetColor(color_red.r, color_red.g, color_red.b)
 			mist:SetCollide(true)
 		end
 	end

@@ -270,7 +270,6 @@ goremod_model_gap_blacklist = {
     ["models/player/zombie_fast.mdl"] = true,  
     ["models/ratdock/squidwod_tennicles.mdl"] = true,  
     ["models/zombie/fast.mdl"] = true,  
-    ["models/player/quinton_olson.mdl"] = true,  
     ["models/player/charple.mdl"] = true,  
     ["models/skeleton/skeleton_bleached.mdl"] = true,  
     ["models/skeleton/skeleton_bloody.mdl"] = true,  
