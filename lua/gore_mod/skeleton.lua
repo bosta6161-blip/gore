@@ -272,7 +272,8 @@ function goremod_IsExposedSkeletonPhysics(owner, index)
 end
 
 function goremod_CreateSkeletonRemnant(owner, damage)
-    if not IsValid(owner) or owner.goremod_ignore_dismemberment or owner.goremod_skeleton_remnant_created then return end
+    if not IsValid(owner) or owner.goremod_ignore_dismemberment or owner.goremod_skeleton_remnant_created
+        or owner.goremod_skeleton_no_full_remnant then return end
     if not goremod_ShouldExposeSkeleton(damage, owner) then return end
     -- Shock exposes only a skull on the surviving body, never a complete
     -- replacement skeleton after full destruction. Acid keeps full remnants.

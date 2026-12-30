@@ -63,10 +63,26 @@ body.main_bone_sigma=20
 gib_PhysBone_RAGDOLLS={}
 callback()
 assert(writes==6,"The separate prop_ragdoll limb must still update if absent from the general damage registry")
+-- The original corpse has no slice mask: its removed physical bodies must
+-- still follow the nearest surviving ancestor on the same shared timer.
+objects[1].valid=true
+local corpse={hidden={[0]=true,[1]=true},exposed={}}
+function corpse:GetPhysicsObjectCount() return 3 end
+function corpse:GetPhysicsObjectNum(index) return objects[index] end
+function corpse:TranslatePhysBoneToBone(index) return index*10 end
+function corpse:TranslateBoneToPhysBone(bone) return bone/10 end
+function corpse:GetBoneParent(bone) return bone<20 and bone+10 or -1 end
+limb_ragdoll_count={} gib_PhysBone_RAGDOLLS={corpse}
+objects[2].position=Vector(50,60,70)
+callback()
+assert(writes==8 and objects[0].position.z==70 and objects[1].position.z==70,
+ "Removed corpse bodies must follow a surviving parent without a slice mask")
+assert(objects[2].position.x==50,"The visible ancestor must remain untouched")
 CLIENT=true
 local clientTrap=setmetatable({}, {__index=function() error("Client must not access physical bones for teleporting") end})
 gore_mod_ForcePhysBonePos2(clientTrap)
-assert(writes==6,"The client must never teleport physical bones")
+gore_mod_ForcePhysBonePos(clientTrap)
+assert(writes==8,"The client must never teleport physical bones")
 CLIENT=false
 print("OK: one-second slice timer, main physical body +70 Z, exact hidden-body selection, skeleton exclusions, invalid cleanup and once-per-tick limits")
 `;

@@ -5,10 +5,12 @@ const follow=fs.readFileSync(path.join(root,'hidden_limb_physics.lua'),'utf8');
 const skeleton=fs.readFileSync(path.join(root,'skeleton.lua'),'utf8');
 const functions=fs.readFileSync(path.join(root,'function.lua'),'utf8');
 const collide=functions.slice(functions.indexOf('function gore_mod_colideBone('),functions.indexOf('hook.Add("PhysgunPickup"'));
+const split=functions.slice(functions.indexOf('function goremod_gib_corpse_and_limbs('),functions.indexOf('function gore_mod_slice_gib('));
 const nearest=functions.slice(functions.indexOf('function gore_mod_GetClosestPhysBone_on_ragdoll('),functions.indexOf('function gore_mod_colideBone(')).replace(/!(?!=)/g,'not ');
 const source=`
 function IsValid(v) return type(v)=="table" and v.valid~=false end
 function isnumber(v) return type(v)=="number" end
+function isstring(v) return type(v)=="string" end
 ${fs.readFileSync(path.join(__dirname,'fixtures/skeleton_policy.lua'),'utf8')}
 local vec={} vec.__index=vec
 function Vector(x,y,z) return setmetatable({x=x or 0,y=y or 0,z=z or 0},vec) end
@@ -155,6 +157,17 @@ local bulletRemnant=goremod_CreateSkeletonRemnant(bulletBody,{dmg_type=DMG_BULLE
 assert(bulletRemnant and bulletRemnant.hidden[1]==vector_origin and not bulletRemnant.hidden[0],
  "Even full destruction by gunfire must hide only the skull in the skeleton remnant")
 assert(not bulletRemnant.physics[1].collisions and bulletRemnant.physics[0].collisions)
+${split}
+local splitBody={} for key,value in pairs(body) do splitBody[key]=value end
+splitBody.goremod_skeleton_remnant_created=nil splitBody.goremod_split_limb_roots=nil
+function splitBody:GetChildBones(bone) return bone==0 and {1} or {} end
+function goremod_IsPhysBone(_,bone) return bone==1 end
+function gore_mod_decap_ragdoll() return {} end
+local beforeSplit=created
+assert(goremod_gib_corpse_and_limbs(splitBody,0,{dmg_type=DMG_ACID})==1)
+assert(splitBody.goremod_skeleton_no_full_remnant)
+assert(goremod_CreateSkeletonRemnant(splitBody,{dmg_type=DMG_ACID})==nil and created==beforeSplit,
+ "Terminal pelvis/limb fragmentation followed by Remove must not leave a duplicate full-body skeleton")
 print("OK: exposed-bone mask, original collision reuse, physics-gun access, skeleton hit immunity, mask chunks and physical skeleton remnants")
 `;
 const L=lauxlib.luaL_newstate();lualib.luaL_openlibs(L);
