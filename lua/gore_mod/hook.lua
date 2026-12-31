@@ -149,8 +149,10 @@ end
 -- Return false when the pack has no usable models so the original list can run.
 local function SpawnPackGibs(ragdoll, boneName, boneID, damage)
     local cv = GetConVar("goremod_gib_variation")
-    local pack = cv and gibPacks[cv:GetInt()]
-    local custom = hook.Run("LambdaGore_GetGibDefinition", ragdoll, boneName)
+    local variation = cv and cv:GetInt() or 0
+    local pack = gibPacks[variation]
+    -- A saved editor preset must not silently override a selected built-in pack.
+    local custom = variation == 3 and hook.Run("LambdaGore_GetGibDefinition", ragdoll, boneName)
     if not custom and not pack then return false end
     local definition = custom or pack.bones[boneName]
     local spawned = false

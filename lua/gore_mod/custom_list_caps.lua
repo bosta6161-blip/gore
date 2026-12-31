@@ -1,5 +1,8 @@
 -- Adapter shared by the restored list editor and its generated Lua configs.
 function goremod_CreateCustomListCap(entity, boneName, detached)
+    -- Saved editor caps must not override an explicitly selected built-in pack.
+    local variation = GetConVar("goremod_gap_variation")
+    if not variation or variation:GetInt() ~= 2 then return false end
     local bone = entity:LookupBone(boneName)
     if not bone or bone <= 0 then return false end
     local pose = entity.goremod_gap_poses and entity.goremod_gap_poses[boneName]

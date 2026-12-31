@@ -34,15 +34,17 @@ Add("general", "goremod_killshot_dismember_ratio", "Killshot Dismember Ratio", "
 Add("general", "goremod_npc_explode_type", "NPC Explosion Type", "Choose whether explosions can gib the entire corpse.", 1, 1, 3, 0, nil,
     {{1, "Gib the corpse"}, {3, "Preserve the corpse"}})
 Add("ragdolls", "goremod_limb_health_multiplier", "Limb Health Multiplier", "Multiply the health of individual limbs and body parts.", 1, 0, 10, 2, "×")
+Add("ragdolls", "goremod_bullet_damage_multiplier", "Bullet Damage Multiplier", "Multiply bullet and buckshot damage to ragdoll bones. Zero disables this gore damage. Does not change living NPC or player health.", 1, 0, 10, 2, "×")
+Add("ragdolls", "goremod_blast_damage_multiplier", "Explosion Damage Multiplier", "Multiply explosion damage to ragdoll bones. Zero disables this gore damage. Mixed damage uses one multiplier: explosion, then bullet, then crush.", 1, 0, 10, 2, "×")
 Add("ragdolls", "goremod_crush_damage_multiplier", "Crush Damage Multiplier", "Multiply crush and collision damage to ragdoll bones before the impact threshold is checked. Zero disables crush dismemberment damage. Does not change living NPC or player health.", 1, 0, 10, 2, "×")
 Add("ragdolls", "goremod_root_bone_health_multiplier", "Root Bone Health Multiplier", "Multiply the health of the root physics bone.", 1, 0, 10, 2, "×")
 Add("ragdolls", "goremod_limb_falling_off_when_dismembering_chance", "limb falling off when dismembering chance", "limb falling off when dismembering chance", 1, 0, 100, 2, "×")
 Add("ragdolls", "goremod_DMG_CRUSH_slice_ragdoll", "Crush Damage Slices Ragdolls", "Allow crush damage to slice limbs off ragdolls.", 1)
 Add("ragdolls", "goremod_Disable_ragdoll_colision", "Disable Ragdoll Collision", "Use a collision group that reduces interaction with players.", 1)
-Add("alternative_gibs", "goremod_gib_variation", "Gib Variation", "Choose the models for newly spawned gibs. Applies to server and clientside gibs.", 0, 0, 2, 0, nil,
-    {{0, "Original Lambda Gore"}, {1, "Fallout (New Vegas)"}, {2, "Zippy Gore Mod"}})
-Add("alternative_gibs", "goremod_gap_variation", "Gap Variation", "Choose wound caps for new cuts on the body and detached limbs. Requires Ragdoll Gap Models.", 0, 0, 1, 0, nil,
-    {{0, "Original Lambda Gore"}, {1, "Zippy Gore Mod Enhanced"}})
+Add("alternative_gibs", "goremod_gib_variation", "Gib Variation", "Choose models for new server and clientside gibs. Built-in packs ignore the editor list. Select Gib Editor List to use its active list; unmatched bones use Original gibs.", 0, 0, 3, 0, nil,
+    {{0, "Original Lambda Gore"}, {1, "Fallout (New Vegas)"}, {2, "Zippy Gore Mod"}, {3, "Gib Editor List"}})
+Add("alternative_gibs", "goremod_gap_variation", "Gap Variation", "Choose caps for new cuts on bodies and detached limbs. Built-in packs ignore editor caps. Gib Editor List uses its active caps, with Original caps for unmatched cuts. Existing caps stay unchanged. Requires Ragdoll Gap Models.", 0, 0, 2, 0, nil,
+    {{0, "Original Lambda Gore"}, {1, "Zippy Gore Mod Enhanced"}, {2, "Gib Editor List"}})
 Add("alternative_gibs", "goremod_custom_gap_variation", "Custom Gap Variants", "Randomize matching cap rows in the active editor list.", 1)
 Add("alternative_gibs", "goremod_gap_damage_variation", "Damage-Based Gap Variants", "Use the damage ranges and damage types configured in the Gib Editor.", 1)
 Add("gibs", "goremod_gibs_clientside", "Clientside Gibs", "Create small gibs with clientside physics. Visual only: they cannot be eaten or damaged.", 0)

@@ -4,6 +4,91 @@ if not LambdaGoreConfig then include("gore_mod/config_schema.lua") end
 local config = LambdaGoreConfig
 local state = {values = {}, draft = {}, ready = false, canEdit = false, serial = 0}
 local lastPage = "general"
+
+-- Decorative client-only buttons, in the requested left-to-right order.
+local chuds = {
+    {name = "Expie", material = Material("expie/expie_chud.png", "smooth")},
+    {name = "Dune", material = Material("expie/dune.png", "smooth"), size = 1.1},
+    {name = "Milky", material = Material("expie/milky.png", "smooth")}
+}
+
+local function BuildExperimentalChuds(parent)
+    local row = vgui.Create("DPanel", parent)
+    row:Dock(TOP)
+    row:DockMargin(0, 320, 8, 8)
+    row:SetTall(245)
+    row.Paint = function() end
+    local buttons = {}
+    for index, definition in ipairs(chuds) do
+        local button = vgui.Create("DButton", row)
+        buttons[index] = button
+        button:SetText("")
+        button:SetTooltip(definition.name)
+        button:SetDrawBackground(false)
+        local scaleX, scaleY, angle = 1, 1, 0
+        local velocityX, velocityY, velocityAngle = 0, 0, 0
+        local channel
+        button.OnMousePressed = function(self, code)
+            if code ~= MOUSE_LEFT then return end
+            velocityX = math.Clamp(velocityX + math.Rand(6.5, 9.5), -20, 20)
+            velocityY = math.Clamp(velocityY - math.Rand(9, 13), -24, 24)
+            velocityAngle = math.Clamp(velocityAngle + math.Rand(-240, 240), -480, 480)
+            scaleX = math.Clamp(scaleX + 0.22, 0.45, 1.75)
+            scaleY = math.Clamp(scaleY - 0.30, 0.25, 1.60)
+            local pitch = math.Rand(0.75, 1.35)
+            local function Fallback()
+                local player = LocalPlayer()
+                if IsValid(self) and IsValid(player) then
+                    player:EmitSound("milk/squeakytoy.wav", 75, math.Clamp(math.Round(pitch * 100), 45, 150), 1, CHAN_AUTO)
+                end
+            end
+            if file.Exists("sound/milk/squeakytoy.wav", "GAME") then
+                self.squeakSerial = (self.squeakSerial or 0) + 1
+                local serial = self.squeakSerial
+                if IsValid(channel) then channel:Stop() end
+                sound.PlayFile("sound/milk/squeakytoy.wav", "noplay noblock", function(station)
+                    if not IsValid(self) or self.squeakSerial ~= serial then
+                        if IsValid(station) then station:Stop() end
+                        return
+                    end
+                    if IsValid(station) then
+                        channel = station
+                        station:SetPlaybackRate(pitch)
+                        station:SetVolume(1)
+                        station:Play()
+                    else Fallback() end
+                end)
+            else Fallback() end
+        end
+        button.Think = function()
+            local dt = math.min(FrameTime(), 0.05)
+            velocityX = velocityX + ((1 - scaleX) * 145 - velocityX * 14.5) * dt
+            velocityY = velocityY + ((1 - scaleY) * 145 - velocityY * 14.5) * dt
+            velocityAngle = velocityAngle + (-angle * 145 * 0.85 - velocityAngle * 14.5 * 0.95) * dt
+            scaleX = math.Clamp(scaleX + velocityX * dt, 0.45, 1.75)
+            scaleY = math.Clamp(scaleY + velocityY * dt, 0.25, 1.60)
+            angle = math.Clamp(angle + velocityAngle * dt, -30, 30)
+        end
+        button.Paint = function(self, w, h)
+            local material = definition.material
+            if material:IsError() then return end
+            local ratio = material:Width() / math.max(material:Height(), 1)
+            local height = math.min(h * 0.9, w * 0.9 / ratio) * (definition.size or 1)
+            surface.SetMaterial(material)
+            surface.SetDrawColor(255, 255, 255, 255)
+            surface.DrawTexturedRectRotated(w / 2, h / 2, height * ratio * scaleX, height * scaleY, angle)
+        end
+        button.OnRemove = function() if IsValid(channel) then channel:Stop() end end
+    end
+    row.PerformLayout = function(self, w)
+        local width = math.min(225, math.max(1, (w - 16) / 3))
+        local left = (w - width * 3 - 16) / 2
+        for index, button in ipairs(buttons) do
+            button:SetSize(width, 225)
+            button:SetPos(left + (index - 1) * (width + 8), 10)
+        end
+    end
+end
 goremod_CL_blacklist = goremod_CL_blacklist or {}
 
 local C = {
@@ -453,7 +538,7 @@ function GoremodOpenConfirmMenu(requestedPage)
         for _, candidate in ipairs(config.pages) do if candidate.id == self.page then page = candidate break end end
         if query == "" and self.page == "gib_editor" then
             heading:SetText(page.title) subtitle:SetText(page.description)
-            local help = Label(canvas, "Copy a preset or create a list, edit its models and placement, then Save and Use selected to activate it. Custom rows override the selected gib pack for matching bones.", "LambdaGore.Text", C.muted)
+            local help = Label(canvas, "Copy or create a list, edit its models, then Save and Use selected. Under Alternative Gibs, choose Gib Editor List in Gib Variation and/or Gap Variation to use the list's gibs or caps.", "LambdaGore.Text", C.muted)
             help:Dock(TOP) help:SetTall(80) help:SetWrap(true)
             local open = Button(canvas, "Open Gib Editor")
             open:Dock(TOP) open:SetTall(42)
@@ -474,6 +559,7 @@ function GoremodOpenConfirmMenu(requestedPage)
                 local match = query ~= "" and string.find(SearchText(option.title .. " " .. option.description .. " " .. option.name), query, 1, true)
                 if match or (query == "" and option.page == self.page) then SettingCard(canvas, option, self) count = count + 1 end
             end
+            if query == "" and self.page == "experimental" then BuildExperimentalChuds(canvas) end
             if count == 0 then
                 local empty = Label(canvas, "No settings found. Try searching for blood, shadows, gibs or a ConVar name.", "LambdaGore.Text", C.muted)
                 empty:Dock(TOP) empty:SetTall(90) empty:SetWrap(true) empty:DockMargin(0, 0, 16, 0)

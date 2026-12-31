@@ -14,9 +14,17 @@ hook.Add("EntityTakeDamage", "ççp", function(ragdoll, dmginfo)
                 slice = false 
             }
             -- Scale gore damage only, preserving DamageInfo for other addons.
-            -- IsDamageType also covers crush combined with other damage flags.
-            if dmginfo:IsDamageType(DMG_CRUSH) then
-                local multiplier = GetConVar("goremod_crush_damage_multiplier")
+            -- Mixed flags select one category instead of multiplying twice.
+            local multiplierName
+            if dmginfo:IsDamageType(DMG_BLAST) then
+                multiplierName = "goremod_blast_damage_multiplier"
+            elseif dmginfo:IsDamageType(DMG_BULLET) or dmginfo:IsDamageType(DMG_BUCKSHOT) then
+                multiplierName = "goremod_bullet_damage_multiplier"
+            elseif dmginfo:IsDamageType(DMG_CRUSH) then
+                multiplierName = "goremod_crush_damage_multiplier"
+            end
+            if multiplierName then
+                local multiplier = GetConVar(multiplierName)
                 local value = multiplier and multiplier:GetFloat() or 1
                 if value ~= value or value == math.huge or value == -math.huge then value = 1 end
                 dmg_data.dmg_total_damege = dmg_data.dmg_total_damege * math.Clamp(value, 0, 10)

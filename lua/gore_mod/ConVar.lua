@@ -1,6 +1,6 @@
 --main options
-CreateConVar("goremod_gib_variation", "0", FCVAR_ARCHIVE, "Gib models: 0 = Original Lambda Gore, 1 = Fallout (New Vegas), 2 = Zippy Gore Mod.", 0, 2)
-CreateConVar("goremod_gap_variation", "0", FCVAR_ARCHIVE, "Gap models: 0 = Original Lambda Gore, 1 = Zippy Gore Mod Enhanced.", 0, 1)
+CreateConVar("goremod_gib_variation", "0", FCVAR_ARCHIVE, "Gib models: 0 = Original, 1 = Fallout, 2 = Zippy, 3 = active Gib Editor list.", 0, 3)
+CreateConVar("goremod_gap_variation", "0", FCVAR_ARCHIVE, "Gap models: 0 = Original, 1 = Zippy, 2 = active Gib Editor list.", 0, 2)
 CreateConVar("goremod_custom_gap_variation", "1", FCVAR_ARCHIVE, "Randomize matching wound caps in the active custom list.", 0, 1)
 CreateConVar("goremod_gap_damage_variation", "1", FCVAR_ARCHIVE, "Select custom wound caps using their damage range and type rules.", 0, 1)
 CreateConVar("goremod_enable", "1", FCVAR_ARCHIVE, "Disable Lambda Gore.")
@@ -10,6 +10,8 @@ CreateConVar("goremod_npc_explode_type", "1", FCVAR_ARCHIVE, "goremod_npc_explod
 CreateConVar("goremod_killshot_dismember_ratio", "0.5", FCVAR_ARCHIVE, "the higher this is, the harder it is to dismember with a killshot")
 
 --_multipliers
+CreateConVar("goremod_bullet_damage_multiplier", "1", FCVAR_ARCHIVE, "Bullet and buckshot damage multiplier for ragdoll dismemberment", 0, 10)
+CreateConVar("goremod_blast_damage_multiplier", "1", FCVAR_ARCHIVE, "Explosion damage multiplier for ragdoll dismemberment", 0, 10)
 CreateConVar("goremod_crush_damage_multiplier", "1", FCVAR_ARCHIVE, "Crush damage multiplier for ragdoll dismemberment (0 disables crush gore damage)", 0, 10)
 CreateConVar("goremod_limb_health_multiplier", "1", FCVAR_ARCHIVE, "goremod_limb_health_multiplier")
 CreateConVar("goremod_root_bone_health_multiplier", "1", FCVAR_ARCHIVE, "goremod_root_bone_health_multiplier")
