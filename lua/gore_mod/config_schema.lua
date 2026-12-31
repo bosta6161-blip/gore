@@ -9,7 +9,6 @@ config.pages = {
     {id = "alternative_gibs", title = "Alternative Gibs", icon = "icon16/package.png", description = "Choose alternative gib packs and wound cap models for new cuts."},
     {id = "gib_editor", title = "Gib Editor", icon = "icon16/pencil.png", description = "Create and edit gib lists, body gaps and detached limb caps with a live preview."},
     {id = "blood", title = "Blood", icon = "icon16/color_wheel.png", description = "Customize blood streams, decals and sounds."},
-    {id = "visuals", title = "Client Rendering", icon = "icon16/monitor.png", description = "Client limb rendering limits used on this server."},
     {id = "experimental", title = "Experimental", icon = "icon16/wand.png", description = "Optional effects: check compatibility with your NPCs and addons."},
     {id = "blacklist", title = "Gap Model Blacklist", icon = "icon16/shield.png", description = "Models that do not receive gore gap or cap models."},
     {id = "presets", title = "Presets", icon = "icon16/star.png", description = "Stage a group of settings, then click Apply when ready."}
@@ -62,9 +61,6 @@ Add("blood", "goremod_stream_size", "Blood Stream Size", "Adjust blood stream th
 Add("blood", "goremod_stream_spread", "Blood Stream Spread", "Zero creates a straight stream. Higher values widen the spray.", 5, 0, 100, 0, "°")
 Add("blood", "goremod_blood_sound_volume", "Blood Sound Volume", "Set the volume of blood hitting surfaces.", 1, 0, 2, 2, "×")
 Add("blood", "goremod_squirt_sound_volume", "Squirt Sound Volume", "Set the volume of blood squirting sounds.", 1, 0, 2, 2, "×")
-Add("visuals", "goremod_client_limb_shadows", "Client Limb Shadows", "Disable limb shadows to reduce rendering cost.", 1)
-Add("visuals", "goremod_client_limb_max", "Client Limb Maximum", "Limit how many detached limb models each client keeps.", 32, 0, 128, 0)
-Add("visuals", "goremod_client_limb_distance", "Client Limb Render Distance", "Hide limbs beyond this distance, measured in game units.", 2500, 250, 6000, 0, "u")
 Add("experimental", "goremod_live_dismenber_EXPEREMENTAL", "Live Dismemberment", "Localized cuts at wrists, elbows, shoulders, ankles, knees and hips on compatible NPCs. Limb Health Multiplier controls resistance. Cuts persist after death. Custom crawling animations are not provided.", 0)
 Add("experimental", "goremod_burned_corpse_effect_EXPEREMENTAL", "Burned Corpse Effect", "Apply a charred appearance to supported fire deaths.", 0)
 Add("experimental", "goremod_dissolve_efect_EXPEREMENTAL", "Dissolve Effect", "Add an ash pile after compatible NPCs dissolve.", 0)
@@ -75,28 +71,23 @@ Add("experimental", "goremod_debug", "Debug Output", "Print damage and bone info
 
 config.presets = {
     {title = "Balanced", description = "Restore default gib counts, blood settings and client rendering limits.",
-        values = {goremod_client_limb_shadows=1, goremod_client_limb_max=32,
-            goremod_client_limb_distance=2500, goremod_blood_stream_reps_multiplier=1, goremod_stream_size=1,
+        values = {goremod_blood_stream_reps_multiplier=1, goremod_stream_size=1,
             goremod_stream_force=1, goremod_stream_spread=5, goremod_stream_density=1,
             goremod_gib_limit=500, goremod_sliced_ragdoll_limit=25,goremod_limb_falling_off_when_dismembering_chance=50, goremod_killshot_dismember_ratio=0.5}},
-    {title = "Performance", description = "Fewer gibs, shorter blood streams and disabled limb shadows.",
-        values = {goremod_client_limb_shadows=0, goremod_client_limb_max=12,
-            goremod_client_limb_distance=1400, goremod_blood_stream_reps_multiplier=0.5, goremod_stream_size=0.75,
+    {title = "Performance", description = "Fewer gibs and shorter blood streams.",
+        values = {goremod_blood_stream_reps_multiplier=0.5, goremod_stream_size=0.75,
             goremod_stream_force=1, goremod_stream_spread=5, goremod_stream_density=1,
             goremod_gib_limit=200, goremod_sliced_ragdoll_limit=12}},
-    {title = "Cinematic", description = "More visible limbs, shadows and a longer render distance.",
-        values = {goremod_client_limb_shadows=1, goremod_client_limb_max=64,
-            goremod_client_limb_distance=3500, goremod_blood_stream_reps_multiplier=1, goremod_stream_size=1.25,
+    {title = "Cinematic", description = "More detached limbs and longer blood streams.",
+        values = {goremod_blood_stream_reps_multiplier=1, goremod_stream_size=1.25,
             goremod_stream_force=1.2, goremod_stream_spread=5, goremod_stream_density=1,
             goremod_gib_limit=900,goremod_limb_falling_off_when_dismembering_chance=70,goremod_sliced_ragdoll_limit=40}},
     {title = "Chaos", description = "Easier dismemberment with large amounts of blood and gibs.",
-        values = {goremod_client_limb_shadows=1, goremod_client_limb_max=96,
-            goremod_client_limb_distance=5000, goremod_killshot_dismember_ratio=0.25,
+        values = {goremod_killshot_dismember_ratio=0.25,
             goremod_blood_stream_reps_multiplier=2, goremod_stream_size=1.5, goremod_stream_force=2,
             goremod_stream_spread=20, goremod_stream_density=1, goremod_gib_limit=1500, goremod_sliced_ragdoll_limit=60}},
     {title = "Potato", description = "self explanatory",
-        values = {goremod_client_limb_shadows=0,goremod_DMG_CRUSH_slice_ragdoll = 0, goremod_client_limb_max=5,
-            goremod_client_limb_distance=1000, goremod_blood=0, goremod_gib_limit=50, goremod_limb_falling_off_when_dismembering_chance=0,goremod_sliced_ragdoll_limit=5}},
+        values = {goremod_DMG_CRUSH_slice_ragdoll = 0, goremod_blood=0, goremod_gib_limit=50, goremod_limb_falling_off_when_dismembering_chance=0,goremod_sliced_ragdoll_limit=5}},
 }
 
 -- Usado em ambos os lados. Rejeita NaN/infinito antes de limitar o valor.

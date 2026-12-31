@@ -1,6 +1,21 @@
 local ENT = FindMetaTable("Entity")
+
+-- Server only. Accepts a render-bone ID or name (not a physics-bone ID).
+-- Returns true for a bone with its own valid physics object;
+-- false otherwise, including invalid inputs and helpers using parent physics.
+function goremod_IsPhysBone(entity, bone)
+    if not IsValid(entity) then return false end
+    if isstring(bone) then bone = entity:LookupBone(bone) end
+    if not isnumber(bone) or bone % 1 ~= 0 or bone < 0 or bone >= entity:GetBoneCount() then return false end
+    local physBone = entity:TranslateBoneToPhysBone(bone)
+    if not isnumber(physBone) or physBone % 1 ~= 0 or physBone < 0
+        or physBone >= entity:GetPhysicsObjectCount() then return false end
+    if entity:TranslatePhysBoneToBone(physBone) ~= bone
+        or not IsValid(entity:GetPhysicsObjectNum(physBone)) then return false end
+    return true
+end
+
 util.AddNetworkString( "noob_gore_gib_npc_bone" )
-util.AddNetworkString( "noob_gore_benemerge" )
 util.AddNetworkString( "noob_gore_aids" )
 util.AddNetworkString( "goremod_ThinkFlinch" )
 
@@ -108,34 +123,41 @@ hook.Add("OnPhysgunFreeze", "LambdaGore_DontFreezeRemovedBones", function(_, phy
 	end
 end)
 
-function gore_mod_gib_PhysBone(ragdoll,bone_name,dmg_data)
+function gore_mod_gib_PhysBone(ragdoll,bone_name,dmg_data,visited)
     if not IsValid(ragdoll) or not isstring(bone_name) or bone_name == "" or bone_name == "__INVALIDBONE__" then return end
     local bone_id = ragdoll:LookupBone(bone_name)
     if not bone_id or bone_id <= 0 then return end
+    local top = visited == nil
+    visited = visited or {}
+    if visited[bone_id] then return end
+    visited[bone_id] = true
+    dmg_data = dmg_data or {}
+    ragdoll.goremod_removed_bones = ragdoll.goremod_removed_bones or {}
+    ragdoll.goremod_removed_bones[bone_id] = true
     if goremod_CaptureGapPose then goremod_CaptureGapPose(ragdoll, bone_name, dmg_data) end
     if !ragdoll.gib_bone then ragdoll.gib_bone = {} table.insert(gib_PhysBone_RAGDOLLS, ragdoll) end
 	ParticleEffect("blood_impact_red_01_goop", ragdoll:GetBonePosition(bone_id), ragdoll:GetAngles(), ragdoll)
 	ragdoll:ManipulateBoneScale(bone_id,Vector(0,0,0)) --scale the bone
     local PhysBone = ragdoll:TranslateBoneToPhysBone(bone_id)
-    local ObjectNum = ragdoll:GetPhysicsObjectNum(PhysBone)
-			
-	if dmg_data.slice == false and ragdoll.gib_bone[PhysBone] ~= PhysBone then
-		hook.Call( "noob_gore_on_gib_destroid", nil,ragdoll,bone_name,dmg_data) --call this hook to make gibs based on bone name	
-		ParticleEffect("blood_impact_red_01_goop", ragdoll:GetBonePosition(bone_id), ragdoll:GetAngles(), ragdoll)
-	end
-    if ObjectNum:IsValid() and ragdoll.gib_bone[PhysBone] ~= PhysBone then --check if the object is valid
+    -- Render helpers can alias an intact parent's physics object.
+    local exact = isnumber(PhysBone) and PhysBone >= 0 and PhysBone < ragdoll:GetPhysicsObjectCount()
+        and ragdoll:TranslatePhysBoneToBone(PhysBone) == bone_id
+    local object = exact and ragdoll:GetPhysicsObjectNum(PhysBone)
+    if IsValid(object) and ragdoll.gib_bone[PhysBone] ~= PhysBone then
+        if dmg_data.slice == false then
+            hook.Call("noob_gore_on_gib_destroid", nil, ragdoll, bone_name, dmg_data)
+        end
         ragdoll:RemoveInternalConstraint(PhysBone)
         ragdoll.gib_bone[PhysBone] = PhysBone
-		--print(PhysBone.."is gib")
-        gore_mod_colideBone(ragdoll,PhysBone)
+        gore_mod_colideBone(ragdoll, PhysBone)
     end
-
 
     local children = ragdoll:GetChildBones(bone_id)
 	for _, child in ipairs(children) do  --no more shit code
 		local bone_children_name = ragdoll:GetBoneName(child)
-        gore_mod_gib_PhysBone(ragdoll,bone_children_name,dmg_data)
+        gore_mod_gib_PhysBone(ragdoll,bone_children_name,dmg_data,visited)
 	end
+    if top then goremod_NetworkBodyBoneMask(ragdoll) end
 end
 function noob_gore_TransferBones( ragdoll1, ragdoll2 ) -- Transfers the bones of one entity to a ragdoll's physics bones (modified version of some of RobotBoy655's code)
 	if !IsValid( ragdoll1 ) or !IsValid( ragdoll2 ) then return end
@@ -143,7 +165,15 @@ function noob_gore_TransferBones( ragdoll1, ragdoll2 ) -- Transfers the bones of
 		local bone = ragdoll2:GetPhysicsObjectNum( i )
 		local bone2 = ragdoll1:GetPhysicsObjectNum( i )
 		if ( IsValid( bone ) ) then
-			local pos, ang = ragdoll1:GetBonePosition( ragdoll2:TranslatePhysBoneToBone( i ) )
+			local pos, ang
+            local living = (ragdoll1.IsNPC and ragdoll1:IsNPC()) or (ragdoll1.IsNextBot and ragdoll1:IsNextBot())
+            if not living and IsValid(bone2) then pos, ang = bone2:GetPos(), bone2:GetAngles()
+            else
+                local targetBone = ragdoll2:TranslatePhysBoneToBone(i)
+                local name = ragdoll2:GetBoneName(targetBone)
+                local sourceBone = isstring(name) and ragdoll1:LookupBone(name)
+                if isnumber(sourceBone) and sourceBone >= 0 then pos, ang = ragdoll1:GetBonePosition(sourceBone) end
+            end
 			if ( pos ) then bone:SetPos( pos,true ) end
 			if ( ang ) then bone:SetAngles( ang ) end
 		end
@@ -197,13 +227,24 @@ function gore_mod_make_gibs(model,position,dmg_data,meat,options)
     if options.material ~= nil then gib:SetMaterial(options.material) end
 end 
 
+local function LimbGapHook(event, entity, model, bone)
+    -- Optional cap adapters must not strand a valid limb in SetNoDraw(true).
+    local ok, message = pcall(hook.Call, event, nil, entity, model, bone)
+    if not ok then ErrorNoHalt("[Lambda Gore] Limb cap: " .. tostring(message) .. "\n") end
+end
+
 function gore_mod_decap_ragdoll(ragdoll,bone_name,dmg_data)
-    if not IsValid(ragdoll) or not isstring(bone_name) or bone_name == "" or bone_name == "__INVALIDBONE__" then return end
+    if not IsValid(ragdoll) or not isstring(bone_name) or bone_name == "" or bone_name == "__INVALIDBONE__" then return false end
     local bone_id = ragdoll:LookupBone(bone_name)
-    if not bone_id or bone_id <= 0 then return end
-	if GetConVar("goremod_sliced_ragdoll_fade_time"):GetFloat() <= 0 then return end
+    if not bone_id or bone_id <= 0 then return false end
+	if GetConVar("goremod_sliced_ragdoll_fade_time"):GetFloat() <= 0 then return false end
+    local living = (ragdoll.IsNPC and ragdoll:IsNPC()) or (ragdoll.IsNextBot and ragdoll:IsNextBot())
     local PhysBone = ragdoll:TranslateBoneToPhysBone(bone_id)
-    if not PhysBone or PhysBone < 0 then return end
+    if not living then
+        if not isnumber(PhysBone) or PhysBone < 0 then return false end
+        if PhysBone >= ragdoll:GetPhysicsObjectCount() or ragdoll:TranslatePhysBoneToBone(PhysBone) ~= bone_id
+            or not IsValid(ragdoll:GetPhysicsObjectNum(PhysBone)) then return false end
+    end
 
 	if !ragdoll.gib_bone then
 		ragdoll.gib_bone = {} table.insert(gib_PhysBone_RAGDOLLS, ragdoll)
@@ -212,14 +253,28 @@ function gore_mod_decap_ragdoll(ragdoll,bone_name,dmg_data)
 		ragdoll.bonegap_for_limb = {}
 	end
 	-- Verifique antes de criar: tentativas repetidas deixavam entidades sem Spawn.
-	if PhysBone < 0 or ragdoll.gib_bone[PhysBone] == PhysBone or ragdoll.bonegap_for_limb[bone_id] == bone_id then return end
+	if (not living and ragdoll.gib_bone[PhysBone] == PhysBone) or ragdoll.bonegap_for_limb[bone_id] == bone_id then return false end
 	local ragdollGIB = ents.Create("prop_ragdoll")
-    if IsValid(ragdollGIB) and IsValid(ragdoll) and ragdoll.gib_bone[PhysBone] ~= PhysBone and ragdoll.bonegap_for_limb[bone_id] ~= bone_id then
+    if IsValid(ragdollGIB) and IsValid(ragdoll) then
     	ragdollGIB:SetModel(ragdoll:GetModel())
-    	ragdollGIB:SetPos(ragdoll:GetPos()) 
+    	ragdollGIB:SetPos(ragdoll:GetPos())
+        ragdollGIB:SetAngles(ragdoll:GetAngles())
+        ragdollGIB:SetNoDraw(true) 
         ragdollGIB:SetSkin( ragdoll:GetSkin() )
 		ragdollGIB:SetColor(ragdoll:GetColor())
     	ragdollGIB:Spawn()
+        if not IsValid(ragdollGIB) then return false end
+        -- Living NPCs often expose no ragdoll PhysObjs. Resolve the actual
+        -- cut joint on the newly spawned ragdoll, where its physics exists.
+        local cutBone = ragdollGIB:LookupBone(bone_name)
+        local cutPhysics = isnumber(cutBone) and ragdollGIB:TranslateBoneToPhysBone(cutBone)
+        if not isnumber(cutBone) or cutBone <= 0 or not isnumber(cutPhysics) or cutPhysics < 0
+            or cutPhysics >= ragdollGIB:GetPhysicsObjectCount()
+            or ragdollGIB:TranslatePhysBoneToBone(cutPhysics) ~= cutBone
+            or not IsValid(ragdollGIB:GetPhysicsObjectNum(cutPhysics)) then
+            ragdollGIB:Remove()
+            return false
+        end
         -- Limb caps are created before ApplyCorpseEffects initializes blood.
         ragdollGIB.goremod_bloodColor_is_YELLOW = ragdoll.goremod_bloodColor_is_YELLOW == true
             or (ragdoll.GetBloodColor and ragdoll:GetBloodColor() == BLOOD_COLOR_YELLOW)
@@ -234,27 +289,15 @@ function gore_mod_decap_ragdoll(ragdoll,bone_name,dmg_data)
 		end
 
 		gore_mod_slice_gib(ragdollGIB,bone_name)
-		gore_mod_sigma_scale(ragdollGIB)
-		noob_gore_TransferBones( ragdoll, ragdollGIB )
-		-- NoDraw on the server also stops networking this physics parent.
-		-- NONE hides its mesh without hiding the separate client limb model.
-		ragdollGIB:SetRenderMode(RENDERMODE_NONE)
-		ragdollGIB:SetNoDraw(false)
-		ragdollGIB:SetNWString("LambdaGore_LimbBone", bone_name)
-		ragdollGIB:DrawShadow(false )
-		ragdollGIB.goremod_is_ragdoll_limb = true 
-		timer.Simple(0.05, function()
-			if not IsValid(ragdollGIB) then return end
-			net.Start( "noob_gore_benemerge" )
-				net.WriteEntity(ragdoll) --the original ragdoll
-				net.WriteString(bone_name)
-				net.WriteEntity(ragdollGIB)--the ragdoll limb
-			net.Broadcast()
-		end)
+        noob_gore_TransferBones(ragdoll, ragdollGIB)
+
+        gore_mod_sigma_scale(ragdollGIB)
+        ragdollGIB:SetRenderMode(ragdollGIB:GetColor().a < 255 and RENDERMODE_TRANSCOLOR or RENDERMODE_NORMAL)
+        ragdollGIB:DrawShadow(true)
+        ragdollGIB.goremod_is_ragdoll_limb = true
 
 		if dmg_data then
-			local PhysBone = ragdollGIB:TranslateBoneToPhysBone(bone_id)
-			local PhysicsObject = ragdollGIB:GetPhysicsObjectNum( PhysBone )
+			local PhysicsObject = ragdollGIB:GetPhysicsObjectNum(cutPhysics)
             if IsValid(PhysicsObject) then
 				PhysicsObject:AddVelocity((dmg_data.dmg_force or vector_origin)/18 )
                 PhysicsObject:Wake()
@@ -276,12 +319,14 @@ function gore_mod_decap_ragdoll(ragdoll,bone_name,dmg_data)
 						slice = true  
 					}
 					gore_mod_gib_PhysBone(ragdollGIB,bone_name2,dmg_data)
-					hook.Call( "noob_gore_gap", nil,ragdollGIB,ragdollGIB:GetModel(),bone_name2) --call this hook to make cap based on bone name
+					LimbGapHook("noob_gore_gap", ragdollGIB, ragdollGIB:GetModel(), bone_name2)
 				end
 			end
 		end
-		hook.Call( "noob_gore_gap_limb", nil,ragdollGIB,ragdollGIB:GetModel(),bone_name) --call this hook to make cap based on bone name
-		gore_mod_ApplyCorpseEffects(ragdollGIB) 
+		LimbGapHook("noob_gore_gap_limb", ragdollGIB, ragdollGIB:GetModel(), bone_name)
+		gore_mod_ApplyCorpseEffects(ragdollGIB)
+        goremod_NetworkLimbBoneMask(ragdollGIB)
+        ragdollGIB:SetNoDraw(false) 
 		
 		
 		--ParticleEffect("blood_advisor_puncture",ragdollGIB:GetBonePosition(ragdollGIB.main_bone_sigma), ragdoll:GetAngles(), self)  
@@ -292,7 +337,9 @@ function gore_mod_decap_ragdoll(ragdoll,bone_name,dmg_data)
 				end
 			end)	
 		end
+		return ragdollGIB
 	end
+    return false
 end 
 
 
@@ -324,22 +371,35 @@ function gore_mod_slice_gib(ragdoll,bone_name)
 	end
 end
 function gore_mod_sigma_children(ragdoll,bone_id)
-	local sigma = ragdoll:GetChildBones(bone_id)
-    for k, v in pairs(sigma) do --no more shit code
-		local PhysBone = ragdoll:TranslateBoneToPhysBone(v)
-		local ObjectNum = ragdoll:GetPhysicsObjectNum(PhysBone)
-				
-		if ObjectNum:IsValid() then --check if the object is valid
-			ragdoll.slice_gib[v] = v
-			gore_mod_sigma_children(ragdoll,v)
-		end
+    -- Keep the entire visual subtree, including helpers without physics.
+    for _, child in ipairs(ragdoll:GetChildBones(bone_id) or {}) do
+        if isnumber(child) and child >= 0 and ragdoll.slice_gib[child] ~= child then
+            ragdoll.slice_gib[child] = child
+            gore_mod_sigma_children(ragdoll, child)
+        end
     end
+end
+
+function goremod_NetworkLimbBoneMask(ragdoll)
+    if not IsValid(ragdoll) or not ragdoll.slice_gib or not isnumber(ragdoll.main_bone_sigma) then return end
+    local mask, nibble = {}, 0
+    local count = math.min(ragdoll:GetBoneCount(), 1024)
+    for bone = 0, count - 1 do
+        local scale = ragdoll:GetManipulateBoneScale(bone)
+        if ragdoll.slice_gib[bone] ~= bone or scale:LengthSqr() < 0.000001 then nibble = nibble + 2 ^ (bone % 4) end
+        if bone % 4 == 3 or bone == count - 1 then mask[#mask + 1] = string.format("%x", nibble) nibble = 0 end
+    end
+    ragdoll:SetNWInt("LambdaGore_ServerLimbCut", ragdoll.main_bone_sigma + 1)
+    local encoded = table.concat(mask)
+    ragdoll:SetNWString("LambdaGore_ServerLimbMask2", encoded:sub(181))
+    ragdoll:SetNWString("LambdaGore_ServerLimbMask", encoded:sub(1, 180))
 end
 
 function gore_mod_sigma_scale(ragdoll)
 	for i = 0, ragdoll:GetBoneCount()-1 do
 		if ragdoll.slice_gib[i] ~= i then
-			ragdoll:ManipulateBoneScale(i,Vector(0,0,0)) --scale the bone	
+			if type(ragdoll.ManipulateBoneJiggle) == "function" then ragdoll:ManipulateBoneJiggle(i, 2) end
+            ragdoll:ManipulateBoneScale(i,Vector(0,0,0)) --scale the bone	
 		end
 	end
 end
@@ -363,56 +423,29 @@ timer.Create( "limb_bone_timer",0.1, 0, function()
 		local ragdoll = gib_PhysBone_RAGDOLLS[i]
 		if not IsValid(ragdoll) then
 			table.remove(gib_PhysBone_RAGDOLLS, i)
-		elseif ragdoll.slice_gib then
-			gore_mod_ForcePhysBonePos2(ragdoll) 
 		end
 	end
 end )
 
-hook.Add("Think", "ForcePhysbonePositions_Think_sigma", function()
-    for i = #gib_PhysBone_RAGDOLLS, 1, -1 do
-		local ragdoll = gib_PhysBone_RAGDOLLS[i]
-		if not IsValid(ragdoll) then
-			table.remove(gib_PhysBone_RAGDOLLS, i)
-		elseif ragdoll.gib_bone and next(ragdoll.gib_bone) then
-			gore_mod_ForcePhysBonePos(ragdoll) 
-		end
-	end
-end)
+-- Retire the old physics relocation loop on auto-refresh too.
+hook.Remove("Think", "ForcePhysbonePositions_Think_sigma")
+-- Compatibility entry points: cuts now move render bones, never PhysObjs.
+function gore_mod_ForcePhysBonePos() end
+function gore_mod_ForcePhysBonePos2() end
 
-function gore_mod_ForcePhysBonePos(ragdoll)
-	if not IsValid(ragdoll) or not ragdoll.gib_bone then return end
-	for bone, v in pairs(ragdoll.gib_bone) do
-		if ragdoll:IsValid() then
-			local bone_parent = ragdoll:TranslateBoneToPhysBone(ragdoll:GetBoneParent(ragdoll:TranslatePhysBoneToBone(bone)))
-			local gibbed_physobj = ragdoll:GetPhysicsObjectNum(bone)
-			local parent_physobj = ragdoll:GetPhysicsObjectNum(bone_parent)
-			if IsValid(gibbed_physobj) and IsValid(parent_physobj) then
-				-- Frozen/resting bodies do not need identical physics writes each tick.
-				local pos, angles = parent_physobj:GetPos(), parent_physobj:GetAngles()
-				if gibbed_physobj:GetPos():DistToSqr(pos) > 0 then gibbed_physobj:SetPos(pos, true) end
-				if gibbed_physobj:GetAngles() ~= angles then gibbed_physobj:SetAngles(angles) end
-			end
-		end
-	end
-end
-function gore_mod_ForcePhysBonePos2(ragdoll)
-	local main_bone = ragdoll:TranslateBoneToPhysBone(ragdoll.main_bone_sigma)
-	local parent_physobj = ragdoll:GetPhysicsObjectNum(main_bone)
-	if not IsValid(parent_physobj) then return end
-	local hiddenPos = parent_physobj:GetPos() + Vector(0, 0, 70)
-
-	for i=0, ragdoll:GetPhysicsObjectCount() - 1 do -- "ragdoll" being a ragdoll entity
-
-		local boneid = ragdoll:TranslatePhysBoneToBone(i)
-
-		local phys = ragdoll:GetPhysicsObjectNum(i)
-			
-		if IsValid(phys) and ragdoll.slice_gib[boneid] ~= boneid then
-
-			phys:SetPos(hiddenPos, true)
-		end
-	end
+function goremod_NetworkBodyBoneMask(entity)
+    local mask, nibble = {}, 0
+    local count = math.min(entity:GetBoneCount(), 1024)
+    for bone = 0, count - 1 do
+        if entity.goremod_removed_bones[bone] then nibble = nibble + 2 ^ (bone % 4) end
+        if bone % 4 == 3 or bone == count - 1 then
+            mask[#mask + 1] = string.format("%x", nibble) nibble = 0
+        end
+    end
+    local encoded = table.concat(mask)
+    entity:SetNWString("LambdaGore_BodyBoneMask2", encoded:sub(181))
+    entity:SetNWString("LambdaGore_BodyBoneMask", encoded:sub(1,180))
+    entity:SetNWString("LambdaGore_BodyBoneCRC", util.CRC(encoded))
 end
 
 function goremod_make_dust(ragdoll, startPos)
@@ -560,7 +593,10 @@ function gore_mod_dismember_limb(ragdoll,bone_name,dmg_data)
 	end
 
 	if dmg_data.slice == true and not ragdoll.no_limb and not dmg_data.nogibs == true then
-		gore_mod_decap_ragdoll(ragdoll,bone_name,dmg_data)
+        -- Zero lifetime intentionally disables detached limbs; a failed spawn
+        -- while enabled must leave the source intact so the cut can be retried.
+        if GetConVar("goremod_sliced_ragdoll_fade_time"):GetFloat() > 0
+            and not IsValid(gore_mod_decap_ragdoll(ragdoll,bone_name,dmg_data)) then return false end
 	else
 		if math.Rand(0, 100) < GetConVar("goremod_limb_falling_off_when_dismembering_chance"):GetFloat() then
 			ParticleEffect("blood_impact_red_01_goop", ragdoll:GetBonePosition(bone_id), ragdoll:GetAngles(), ragdoll)
@@ -584,6 +620,7 @@ function gore_mod_dismember_limb(ragdoll,bone_name,dmg_data)
 	hook.Call( "noob_gore_gap", nil,ragdoll,ragdoll:GetModel(),bone_name) --call this hook to make cap based on bone name
 	hook.Call( "noob_gore_make_gore_sound", nil,ragdoll,bone_name) --call this hook to make sound on bone name
 	hook.Call( "noob_gore_make_limb_blood", nil,ragdoll,bone_name,bloodAttachment)
+    if ragdoll.goremod_is_ragdoll_limb then goremod_NetworkLimbBoneMask(ragdoll) end
 end
 
 function gore_mod_ApplyCorpseEffects(ragdoll)

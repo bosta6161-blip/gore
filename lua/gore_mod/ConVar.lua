@@ -53,10 +53,6 @@ CreateConVar("goremod_stream_density", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED, FC
 
 -- Pro renderer / performance controls. These are replicated so the client
 -- can render the same gore setup without duplicating server state.
-CreateConVar("goremod_client_limb_shadows", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Enable shadows for clientside gore limbs.")
-CreateConVar("goremod_client_limb_max", "32", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Maximum clientside limb models per player.")
-CreateConVar("goremod_client_limb_distance", "2500", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Maximum distance for clientside limb rendering.")
-CreateConVar("goremod_client_limb_debug", "0", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Show clientside limb renderer debug information.")
 CreateConVar("goremod_gib_blood_impulse", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Apply a small extra impulse to detached gore.")
 
 

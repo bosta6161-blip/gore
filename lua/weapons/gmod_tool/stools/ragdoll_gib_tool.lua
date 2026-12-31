@@ -17,10 +17,10 @@ if CLIENT then
 		{ name = "right" },
 	}
 	language.Add("tool.ragdoll_gib_tool.name", "Ragdoll gib tool")
-	language.Add("tool.ragdoll_gib_tool.desc", "can break ragdoll joints")
-	language.Add("tool.ragdoll_gib_tool.0", "click to dismenber ragdoll")
-	language.Add( "tool.ragdoll_gib_tool.left", "destroy ragdoll limb" )
-	language.Add( "tool.ragdoll_gib_tool.right", "slice ragdoll limb" )
+	language.Add("tool.ragdoll_gib_tool.desc", "Dismember ragdolls and compatible NPCs. NPCs require Live Dismemberment enabled.")
+	language.Add("tool.ragdoll_gib_tool.0", "Click a ragdoll or a compatible NPC arm or leg")
+	language.Add( "tool.ragdoll_gib_tool.left", "Destroy a ragdoll or NPC limb" )
+	language.Add( "tool.ragdoll_gib_tool.right", "Detach a ragdoll or NPC limb" )
 end
 if SERVER then
 
@@ -28,8 +28,8 @@ function TOOL:LeftClick(trace)
 	local ent = trace.Entity
 	if not IsValid(ent) then return false end
 	if ent:IsNPC() or ent:IsNextBot() then 
-		ent:EmitSound('phx/hmetal'..math.random(1,3)..'.wav', 75, 100, 0.4) --make metal sound
-		return
+		if not goremod_ToolLiveDismember then return false end
+        return goremod_ToolLiveDismember(ent, trace.HitPos, false, self:GetOwner(), trace.HitGroup)
 	end
 	if IsValid(ent) and ent:IsRagdoll() then
 		local dmg_data = {
@@ -51,8 +51,8 @@ function TOOL:RightClick(trace)
 	local ent = trace.Entity
 	if not IsValid(ent) then return false end
 	if ent:IsNPC() or ent:IsNextBot() then 
-		ent:EmitSound('phx/hmetal'..math.random(1,3)..'.wav', 75, 100, 0.4) --make metal sound
-		return
+		if not goremod_ToolLiveDismember then return false end
+        return goremod_ToolLiveDismember(ent, trace.HitPos, true, self:GetOwner(), trace.HitGroup)
 	end
 	if IsValid(ent) and ent:IsRagdoll() then
 		local dmg_data = {
@@ -84,8 +84,8 @@ end
 -- This controls the part of the UI which shows options for this tool
 function TOOL.BuildCPanel(panel)
     panel:AddControl("Header", {
-		Text = "I don't know what to put here",
-		Description = "I don't know what to put here"
+		Text = "Ragdoll Gib Tool",
+		Description = "Left click destroys a limb; right click detaches it. Living NPCs require Enable Gore and Live Dismemberment. Aim at an arm or leg joint. Reload only gibs ragdolls."
 	}) 
 end
 function destroy_ragdoll_joints( ply, ent, data )
