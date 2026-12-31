@@ -22,7 +22,6 @@ function goremod_CaptureGapPose(entity, boneName, damage)
         sliced = damage and damage.slice == true,
         damage = damage and (damage.dmg_total_damege or damage.dmg or 0) or 0}
     entity.goremod_gap_poses[boneName].damageData = {dmg_type = damage and damage.dmg_type or 0,
-        stunstick = damage and damage.stunstick == true,
         dmg_total_damege = damage and (damage.dmg_total_damege or damage.dmg or 0) or 0}
 end
 

@@ -170,28 +170,12 @@ end
 net.Receive("LambdaGoreLists_Request", function(length, ply)
     if not IsValid(ply) or length > L.MaxPacked * 8 + 64 then return end
     local now = CurTime()
-    local action = net.ReadUInt(3)
-    -- Keep malformed packets rate-limited without dropping a legitimate
-    -- click immediately after a response (common on low-latency servers).
     if (throttle[ply] or 0) > now then return end
+    throttle[ply] = now + 0.15
+    local action = net.ReadUInt(3)
+    if action ~= 0 and not CanEdit(ply) then return end
     local data = L.ReadPacket()
-    if not data then throttle[ply] = now + 0.15 return end
-    -- A small token bucket permits short editing bursts, then explicitly
-    -- reports throttling rather than making the client wait for a timeout.
-    local bucket = ply.LambdaGoreListsRate or {tokens = 8, time = now}
-    bucket.tokens = math.min(8, bucket.tokens + math.max(0, now - bucket.time) * 4)
-    bucket.time = now
-    ply.LambdaGoreListsRate = bucket
-    if bucket.tokens < 1 then
-        throttle[ply] = now + 0.15
-        Reply(ply, nil, "Too many requests. Wait a moment and retry.", data.requestID, false)
-        return
-    end
-    bucket.tokens = bucket.tokens - 1
-    if action ~= 0 and not CanEdit(ply) then
-        Reply(ply, nil, "Only administrators can modify or select lists.", data.requestID, false)
-        return
-    end
+    if not data then return end
     Initialize()
     local id, message, success = data.id, nil, false
     if not ready then Reply(ply, nil, "Lambda Gore core is missing or has not loaded.", data.requestID, false) return end
@@ -202,15 +186,10 @@ net.Receive("LambdaGoreLists_Request", function(length, ply)
     if action == 1 then -- Selection is server-wide and persists across restarts.
         if not L.Lists[id] then message = "List no longer exists."
         else
-            local path = root .. "/selection.json"
-            local json = util.TableToJSON({id = id})
-            file.Write(path, json)
-            if file.Read(path, "DATA") ~= json then message = "Could not save the active list on the server."
-            else
-                L.Active = id L.Rebuild()
-                message = "Active list: " .. L.Lists[id].definition.name .. ". Applies to new dismemberments."
-                success = true
-            end
+            L.Active = id L.Rebuild()
+            file.Write(root .. "/selection.json", util.TableToJSON({id = id}))
+            message = "Active list: " .. L.Lists[id].definition.name .. ". Applies to new dismemberments."
+            success = true
         end
     elseif action == 2 or action == 3 then -- Save or create.
         local clean, reason = L.Validate(data.definition)

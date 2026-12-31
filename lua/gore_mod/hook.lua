@@ -41,7 +41,6 @@ end
 hook.Add( "noob_gore_gap", "do gib gap", function(ragdoll,model,bone_name)
     if GetConVar("goremod_ragdoll_has_gap_models"):GetBool() then
         if not goremod_model_gap_blacklist[model] and not ragdoll.nogap
-            and GetConVar("goremod_gap_variation"):GetInt() == 2
             and goremod_CreateCustomListCap(ragdoll, bone_name, false) then
             gore_mod_sigma_children_gib(ragdoll, bone_name)
             return
@@ -106,18 +105,16 @@ end )
 hook.Add( "noob_gore_gap_limb", "do gib gap limb", function(ragdoll,model,bone_name)
     if GetConVar("goremod_ragdoll_has_gap_models"):GetBool() then
         if not goremod_model_gap_blacklist[model] and not ragdoll.nogap
-            and GetConVar("goremod_gap_variation"):GetInt() == 2
             and goremod_CreateCustomListCap(ragdoll, bone_name, true) then return end
         if not goremod_model_gap_blacklist[model] and not ragdoll.nogap
             and goremod_CreateZippyGap(ragdoll, bone_name, true) then return end
-        if not goremod_model_gap_blacklist[model] and not ragdoll.nogap and bone_name_togaplimb[bone_name] then
+        if not goremod_model_gap_blacklist[model] and bone_name_togaplimb[bone_name] then
             gore_mod_bonemerge_prop(ragdoll,bone_name_togaplimb[bone_name],bone_name)
         end
     end
 end )
-hook.Add( "noob_gore_make_limb_blood", "do limb_blood", function(ragdoll,bone_name,attachment,damage)
+hook.Add( "noob_gore_make_limb_blood", "do limb_blood", function(ragdoll,bone_name,attachment)
     if not GetConVar("goremod_blood"):GetBool() or not IsValid(ragdoll) then return end
-    if goremod_ShouldSuppressBlood(ragdoll, damage) then return end
     attachment = attachment or goremod_CaptureBoneBlood(ragdoll, bone_name)
     if not attachment then return end
     local yellow = ragdoll.goremod_bloodColor_is_YELLOW == true
@@ -153,10 +150,7 @@ end
 local function SpawnPackGibs(ragdoll, boneName, boneID, damage)
     local cv = GetConVar("goremod_gib_variation")
     local pack = cv and gibPacks[cv:GetInt()]
-    -- Explicit built-in variations take priority over an active editor list.
-    -- Original mode keeps the custom-list override available.
-    local custom
-    if not pack then custom = hook.Run("LambdaGore_GetGibDefinition", ragdoll, boneName) end
+    local custom = hook.Run("LambdaGore_GetGibDefinition", ragdoll, boneName)
     if not custom and not pack then return false end
     local definition = custom or pack.bones[boneName]
     local spawned = false
@@ -190,20 +184,9 @@ local function SpawnPackGibs(ragdoll, boneName, boneID, damage)
 end
 
 hook.Add( "noob_gore_on_gib_destroid", "on gib destroid", function(ragdoll,bone_name,dmg_data)
-    if ragdoll.goremod_ignore_dismemberment or ragdoll.no_gibs then return end
+    if ragdoll.no_gibs then return end
     local bone_id = ragdoll:LookupBone(bone_name) --get bone id from bone name
     if not bone_id then return end
-    if bone_name == "ValveBiped.Bip01_Head1" and bit.band(dmg_data.dmg_type or 0, DMG_SHOCK) ~= 0 then
-        -- Keep the head's material/launch override out of other body parts
-        -- that may reuse the caller's damage record in the same explosion.
-        dmg_data = table.Copy(dmg_data)
-        dmg_data.goremod_shock_head_gibs = true
-    end
-    -- One fragmentation event per source bone. Mark before spawning, so nested
-    -- callbacks cannot generate the same chunks again.
-    ragdoll.goremod_spawned_gib_bones = ragdoll.goremod_spawned_gib_bones or {}
-    if ragdoll.goremod_spawned_gib_bones[bone_id] then return end
-    ragdoll.goremod_spawned_gib_bones[bone_id] = true
     local function get_custom_gibs( bone_name )
         if !goremod_CustomGibs[bone_name] then return nil end
         return goremod_CustomGibs[bone_name].gibs

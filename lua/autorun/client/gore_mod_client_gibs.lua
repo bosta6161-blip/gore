@@ -21,10 +21,6 @@ local function Prune(limit)
 end
 
 local function OnCollide(gib, data)
-    if IsValid(gib) and goremod_TryStickSmallGib then
-        goremod_TryStickSmallGib(gib, data, gib.goremod_yellow)
-    end
-    if not IsValid(gib) or gib.goremod_no_blood then return end
     if not IsValid(gib) or data.Speed <= 30 or data.DeltaTime <= 0.1 or CurTime() < (gib.goremod_next_impact or 0) then return end
     gib.goremod_next_impact = CurTime() + 0.15
     local yellow = gib.goremod_yellow
@@ -37,7 +33,7 @@ local function OnCollide(gib, data)
     end
 end
 
-local function ReceiveGibs(hasScale, hasAppearance, hasBloodless)
+local function ReceiveGibs(hasScale, hasAppearance)
     local count = net.ReadUInt(6)
     local limit = math.Clamp(net.ReadUInt(13), 0, 6700)
     local fade = net.ReadFloat()
@@ -57,13 +53,10 @@ local function ReceiveGibs(hasScale, hasAppearance, hasBloodless)
         local material = hasAppearance and net.ReadString() or nil
         local skin = hasAppearance and net.ReadUInt(8) or nil
         local ragdollGib = hasAppearance and net.ReadBool() or false
-        local noBlood = hasBloodless and net.ReadBool() or false
-        if limit > 0 and fade ~= 0 and file.Exists(model, "GAME") then
+        if limit > 0 and fade ~= 0 then
             while #gibs >= limit do RemoveAt(1) end
             local gib = ragdollGib and ClientsideRagdoll(model) or ents.CreateClientProp(model)
             if IsValid(gib) then
-                gib.goremod_no_blood = noBlood
-                if noBlood and gib.SetBloodColor then gib:SetBloodColor(DONT_BLEED) end
                 if ragdollGib then
                     -- Client ragdolls move through their physics objects; SetPos
                     -- alone leaves the rendered skeleton at its spawn origin.
@@ -111,7 +104,6 @@ end
 net.Receive("LambdaGore_ClientGibs", function() ReceiveGibs(false) end)
 net.Receive("LambdaGore_ClientGibsV2", function() ReceiveGibs(true) end)
 net.Receive("LambdaGore_ClientGibsV3", function() ReceiveGibs(true, true) end)
-net.Receive("LambdaGore_ClientGibsV4", function() ReceiveGibs(true, true, true) end)
 
 hook.Add("Think", "LambdaGore_MaintainClientGibs", function()
     if CurTime() < nextUpdate then return end

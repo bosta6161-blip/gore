@@ -19,7 +19,10 @@ function goremod_CreateCustomListCap(entity, boneName, detached)
     cap:SetNotSolid(true)
     cap:DrawShadow(false)
     if data.bonemerge then
-        goremod_AttachGapBonemerge(cap, entity)
+        cap:SetParent(entity)
+        cap:SetLocalPos(vector_origin)
+        cap:SetLocalAngles(angle_zero)
+        cap:AddEffects(EF_BONEMERGE)
     else
         local offset = data.offset or vector_origin
         if data.fem_offset and string.find(string.lower(entity:GetModel()), "female", 1, true) then offset = data.fem_offset end
@@ -29,11 +32,9 @@ function goremod_CreateCustomListCap(entity, boneName, detached)
         cap:SetLocalPos(offset)
         cap:SetLocalAngles(data.localAng or angle_zero)
     end
-    if not data.noYellowTint then goremod_ApplyGapBloodMaterial(cap, entity, boneName) end
+    if not data.noYellowTint then goremod_ApplyGapBloodMaterial(cap, entity) end
     if data.material ~= nil then cap:SetMaterial(data.material) end
     if data.skin then cap:SetSkin(data.skin) end
-    -- Shock/fire appearance wins over custom cap materials and yellow tint.
-    goremod_ApplyGapDamageMaterial(cap, entity, boneName)
     cap.bonename_parent, cap.is_gap = boneName, true
     entity:DeleteOnRemove(cap)
     return true

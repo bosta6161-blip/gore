@@ -9,7 +9,6 @@ function goremod_ClearGibWallTrails(source)
 end
 
 function goremod_GibWallTrail(start, finish, normal, yellow, source, decalOnly)
-    if IsValid(source) and source.goremod_no_blood then return end
     local delta = finish - start
     if delta:LengthSqr() < 0.01 or delta:LengthSqr() > 256 * 256 then return end
     if not decalOnly and (source == nil or IsValid(source)) then

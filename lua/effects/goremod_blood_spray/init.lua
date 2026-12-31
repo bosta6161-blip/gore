@@ -155,7 +155,6 @@ end
 
 local function SourceTransform(ent, attachment)
     if not IsValid(ent) then return nil, nil, "removed" end
-    if ent:GetNWBool("LambdaGore_ShockDeath", false) then return nil, nil, "removed" end
     if ent:IsDormant() then return nil, nil, "removed" end
     if not attachment then return ent:GetPos(), ent:GetForward() * -1 end
     if attachment.anchor < 0 or attachment.anchor >= ent:GetBoneCount() then return end

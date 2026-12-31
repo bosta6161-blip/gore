@@ -12,7 +12,6 @@ local function StopTrail(state)
 end
 
 local function StartTrail(gib, state)
-    if gib.goremod_no_blood then StopTrail(state) return end
     if not SERVER or state.trailAttempted then return end
     state.trailAttempted = true
     local color = state.yellow and Color(200, 175, 15, 210) or Color(135, 8, 5, 210)
@@ -121,7 +120,6 @@ function goremod_TryStickSmallGib(gib, data, yellow)
 end
 
 local function Trail(gib, state)
-    if gib.goremod_no_blood then return end
     local now = CurTime()
     if state.queued or #visualQueue >= MAX_ACTIVE or now < state.nextMark
         or state.lastMark:DistToSqr(state.contact) < 9 then return end
@@ -130,7 +128,6 @@ local function Trail(gib, state)
 end
 
 local function SendTrail(gib, state)
-    if gib.goremod_no_blood then StopTrail(state) return end
     state.nextMark = CurTime() + 0.12
     if SERVER then
         local effect = EffectData()

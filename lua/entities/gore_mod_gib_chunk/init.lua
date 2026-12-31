@@ -30,14 +30,12 @@ function ENT:Use(ply)
 	if GetConVar("goremod_cannibalism"):GetBool() then
 		local health = ply:Health()
 		ply:SetHealth( health + 5 )
-        if not self.goremod_no_blood then
-            local bloodspray = EffectData()
-            bloodspray:SetOrigin(Position.HitPos)
-            bloodspray:SetScale(8)
-            bloodspray:SetFlags(3)
-            bloodspray:SetColor(0)
-            util.Effect("BloodImpact",bloodspray)
-        end
+		local bloodspray = EffectData()
+		bloodspray:SetOrigin(Position.HitPos)
+		bloodspray:SetScale(8)
+		bloodspray:SetFlags(3)
+		bloodspray:SetColor(0)
+		util.Effect("BloodImpact",bloodspray)
 		self:EmitSound('noob_dev2323/bsmod/eat'..math.random(1,4)..'.wav', 75, 100, 0.4)
 		self:Remove()
 	end
@@ -51,10 +49,6 @@ function ENT:OnRemove()
     end
 end
 function ENT:PhysicsCollide(data, physobj)
-    if goremod_TryStickSmallGib then
-        goremod_TryStickSmallGib(self, data, self.bloodColor_is_YELLOW)
-    end
-    if self.goremod_no_blood then return end
 	if math.random(1, 8) == 1 then
 		sound.Play("physics/flesh/flesh_squishy_impact_hard" .. math.random(1,4) .. ".wav", self:GetPos(), 75, 100, 1)
 		if	not (self:GetModel() == "models/props_junk/watermelon01_chunk02a.mdl") or (self:GetModel() == "models/mosi/fnv/props/gore/gorehead01.mdl") then
@@ -75,28 +69,21 @@ function ENT:PhysicsCollide(data, physobj)
 end
 function ENT:OnTakeDamage( dmginfo )
 	if CurTime() > self.damage_Start_delay then
-        if goremod_GibHasNoBlood({dmg_type = dmginfo:GetDamageType()}) then
-            self.goremod_no_blood = true
-            if self.SetBloodColor then self:SetBloodColor(DONT_BLEED) end
-        end
 		local dmg_pos = dmginfo:GetDamagePosition()
-        if not self.goremod_no_blood then ParticleEffect(self.bloodColor_is_YELLOW and "blood_impact_antlion_worker_01" or "blood_impact_red_01_goop", dmg_pos, self:GetAngles(), self) end
+		ParticleEffect(self.bloodColor_is_YELLOW and "blood_impact_antlion_worker_01" or "blood_impact_red_01_goop", dmg_pos, self:GetAngles(), self)
 		self.gib_Health = self.gib_Health - dmginfo:GetDamage()
 		if self.gib_Health <= 0 and self.fucked == false   then
 			self.fucked = true 
 			if not (self:GetModel() == "models/props_junk/watermelon01_chunk02a.mdl") then
-                if not self.goremod_no_blood then
-                    local bloodspray = EffectData()
-                    bloodspray:SetOrigin(self:GetPos())
-                    bloodspray:SetScale(8)
-                    bloodspray:SetFlags(3)
-                    bloodspray:SetColor(0)
-                    util.Effect("BloodImpact",bloodspray)
-                end
+				local bloodspray = EffectData()
+				bloodspray:SetOrigin(self:GetPos())
+				bloodspray:SetScale(8)
+				bloodspray:SetFlags(3)
+				bloodspray:SetColor(0)
+				util.Effect("BloodImpact",bloodspray)
 				local dmg_data = {
 					dmg_force = dmginfo:GetDamageForce(),
-                    bloodColor_is_YELLOW = self.bloodColor_is_YELLOW,
-                    no_blood = self.goremod_no_blood == true
+                    bloodColor_is_YELLOW = self.bloodColor_is_YELLOW
 				}
 				gore_mod_make_gibs("models/props_junk/watermelon01_chunk02a.mdl",self:GetPos(),dmg_data,true) 
 			end

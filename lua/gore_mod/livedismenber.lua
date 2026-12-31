@@ -34,57 +34,6 @@ local function ClosestJoint(npc, group, position)
     return closest
 end
 
--- Shared live-cut entry point for weapon damage and the gib tool.
-function goremod_DismemberLivingNPC(npc, name, damage, attacker)
-    if not IsValid(npc) or not npc:IsNPC() or npc:Health() <= 0 then return false end
-    if not GetConVar("goremod_enable"):GetBool() or not GetConVar("goremod_live_dismenber_EXPEREMENTAL"):GetBool() then return false end
-    if npc.IsLambdaPlayer or npc.is_madness_combat_npc or goremod_IsNPCBlacklisted(npc)
-        or npc:LookupBone("ValveBiped.Bip01_Spine") == nil then return false end
-    local group, joint
-    for _, candidate in ipairs(LambdaGoreLiveLimbs) do
-        for index, boneName in ipairs(candidate.bones) do
-            if boneName == name then group, joint = candidate, index break end
-        end
-        if group then break end
-    end
-    if not group or npc:LookupBone(name) == nil then return false end
-    npc.goremod_live_cuts = npc.goremod_live_cuts or {}
-    local previous = npc.goremod_live_cuts[group.id]
-    if previous and joint >= previous.joint then return false end
-    if not npc.goremod_live_joint_health then
-        npc.goremod_live_joint_health = {}
-        table.insert(gore_mod_npc_live_table, npc)
-    end
-    damage = damage or {dmg_type = DMG_GENERIC, dmg_force = vector_origin, no_tiny_gibs = true}
-    local bloodAttachment = goremod_CaptureBoneBlood and goremod_CaptureBoneBlood(npc, name)
-    if goremod_CaptureGapPose then goremod_CaptureGapPose(npc, name, damage) end
-    if destroy_npc_limb(npc, name, damage) == false then return false end
-    npc.goremod_live_joint_health[name] = 0
-    npc[group.id .. "Health"] = 0
-    damage.goremod_skeleton_allowed = goremod_ShouldExposeSkeleton(damage, npc)
-    npc.goremod_live_cuts[group.id] = {bone = name, joint = joint, skeleton = damage.goremod_skeleton_allowed}
-    npc[group.id .. "Destroid"] = true
-    if group.id == "RightLeg" then npc.rightLegDestroid = true end -- Legacy spelling.
-    local mask = npc:GetNWInt("LambdaGore_LiveCuts", 0)
-    npc:SetNWInt("LambdaGore_LiveCuts", bit.bor(bit.band(mask, bit.bnot(group.mask)), group.flags[joint]))
-    if group.id == "RightArm" then
-        npc:DropWeapon()
-        npc:SetEnemy(NULL)
-    elseif group.id == "LeftArm" then
-        npc:SetCurrentWeaponProficiency(WEAPON_PROFICIENCY_POOR)
-        npc:SetEnemy(NULL)
-        npc:SetSchedule(SCHED_RUN_FROM_ENEMY)
-    end
-    goremod_DoBleed(npc, npc:LookupBone(name), attacker)
-    hook.Run("noob_gore_gap", npc, npc:GetModel(), name)
-    hook.Run("noob_gore_make_gore_sound", npc, name)
-    hook.Run("noob_gore_make_limb_blood", npc, name, bloodAttachment)
-    if goremod_ExposeSkeletonSubtree(npc, npc:LookupBone(name), damage) then
-        goremod_NotifyCharpleCut(npc, damage)
-    end
-    return true
-end
-
 hook.Add("ScaleNPCDamage", "ArmGib", function(npc, hitgroup, dmginfo)
     if not GetConVar("goremod_enable"):GetBool() or not GetConVar("goremod_live_dismenber_EXPEREMENTAL"):GetBool() then return end
     if not IsValid(npc) or npc:Health() <= 0 or npc.IsLambdaPlayer or npc.is_madness_combat_npc or goremod_IsNPCBlacklisted(npc) then return end
@@ -112,26 +61,42 @@ hook.Add("ScaleNPCDamage", "ArmGib", function(npc, hitgroup, dmginfo)
     npc.goremod_live_joint_health[name] = remaining
     npc[group.id .. "Health"] = remaining
     if remaining > 0 then return end
-    goremod_DismemberLivingNPC(npc, name, {
-        dmg_type = dmginfo:GetDamageType(), dmg_pos = dmginfo:GetDamagePosition(),
+    npc.goremod_live_cuts[group.id] = {bone = name, joint = joint}
+    npc[group.id .. "Destroid"] = true
+    if group.id == "RightLeg" then npc.rightLegDestroid = true end -- Legacy spelling.
+    local mask = npc:GetNWInt("LambdaGore_LiveCuts", 0)
+    npc:SetNWInt("LambdaGore_LiveCuts", bit.bor(bit.band(mask, bit.bnot(group.mask)), group.flags[joint]))
+    if group.id == "RightArm" then
+        npc:DropWeapon()
+        npc:SetEnemy(NULL)
+    elseif group.id == "LeftArm" then
+        npc:SetCurrentWeaponProficiency(WEAPON_PROFICIENCY_POOR)
+        npc:SetEnemy(NULL)
+        npc:SetSchedule(SCHED_RUN_FROM_ENEMY)
+    end
+    local damage = {dmg_type = dmginfo:GetDamageType(), dmg_pos = dmginfo:GetDamagePosition(),
         dmg_force = dmginfo:GetDamageForce(), dmg = dmginfo:GetDamage(), dmg_total_damege = dmginfo:GetDamage(),
-        no_tiny_gibs = true, slice = false
-    }, dmginfo:GetAttacker())
+        no_tiny_gibs = true, slice = false}
+    local bloodAttachment = goremod_CaptureBoneBlood and goremod_CaptureBoneBlood(npc, name)
+    if goremod_CaptureGapPose then goremod_CaptureGapPose(npc, name, damage) end
+    destroy_npc_limb(npc, name, damage)
+    goremod_DoBleed(npc, npc:LookupBone(name), dmginfo:GetAttacker())
+    hook.Run("noob_gore_gap", npc, npc:GetModel(), name)
+    hook.Run("noob_gore_make_gore_sound", npc, name)
+    hook.Run("noob_gore_make_limb_blood", npc, name, bloodAttachment)
 end)
 
 function goremod_ApplyLiveMissingLimbs(ragdoll, owner)
     if not IsValid(ragdoll) or not IsValid(owner) or not owner.goremod_live_cuts then return end
-    ragdoll.goremod_applied_live_cuts = ragdoll.goremod_applied_live_cuts or {}
     for _, group in ipairs(LambdaGoreLiveLimbs) do
         local cut = owner.goremod_live_cuts[group.id]
         local bone = cut and ragdoll:LookupBone(cut.bone)
-        if bone ~= nil and bone >= 0 and ragdoll.goremod_applied_live_cuts[group.id] ~= cut.bone then
+        if bone ~= nil and bone >= 0 then
             -- Hide/disable the already missing subtree without spawning it again.
-            gore_mod_gib_PhysBone(ragdoll, cut.bone, {slice = true, nogibs = true, goremod_skeleton_allowed = cut.skeleton == true})
+            gore_mod_gib_PhysBone(ragdoll, cut.bone, {slice = true, nogibs = true})
             ragdoll.bonegap_for_limb = ragdoll.bonegap_for_limb or {}
             ragdoll.bonegap_for_limb[bone] = bone
             hook.Run("noob_gore_gap", ragdoll, ragdoll:GetModel(), cut.bone)
-            ragdoll.goremod_applied_live_cuts[group.id] = cut.bone
         end
     end
 end
@@ -167,9 +132,9 @@ end)
 
 function destroy_npc_limb(npc,bonename,dmg_data)
     local bone = npc:LookupBone(bonename)
-    if not bone or bone < 0 then return false end
-    if dmg_data.slice == true or table.HasValue( gore_mod_slice_damege,dmg_data.dmg_type) then
-        if not IsValid(gore_mod_decap_ragdoll(npc,bonename,dmg_data)) then return false end
+    if not bone or bone < 0 then return end
+    if table.HasValue( gore_mod_slice_damege,dmg_data.dmg_type) then
+        gore_mod_decap_ragdoll(npc,bonename,dmg_data)
     else
         --ParticleEffect("blood_advisor_puncture", npc:GetBonePosition(npc:LookupBone(bonename)), npc:GetAngles(), self)       
         make_npc_gibs(npc,bonename,dmg_data)
@@ -182,7 +147,6 @@ function destroy_npc_limb(npc,bonename,dmg_data)
 		net.WriteEntity(npc) 
 		net.WriteUInt(bone, 16) -- Suporta modelos com mais de 127 ossos.
     net.Broadcast()
-    return true
 end
 function make_npc_gibs(npc,bone_name,dmg_data)
     if npc:LookupBone(bone_name) == nil or npc:LookupBone(bone_name) == 0 then return end

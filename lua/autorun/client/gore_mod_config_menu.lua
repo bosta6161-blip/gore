@@ -1,7 +1,6 @@
 -- Lambda Gore: menu cliente com rascunho local e confirmação do servidor.
 -- Nenhum slider executa comandos: as alterações só saem ao clicar em Aplicar.
 if not LambdaGoreConfig then include("gore_mod/config_schema.lua") end
-include("gore_mod/experimental_milk.lua")
 local config = LambdaGoreConfig
 local state = {values = {}, draft = {}, ready = false, canEdit = false, serial = 0}
 local lastPage = "general"
@@ -479,7 +478,6 @@ function GoremodOpenConfirmMenu(requestedPage)
                 local empty = Label(canvas, "No settings found. Try searching for blood, shadows, gibs or a ConVar name.", "LambdaGore.Text", C.muted)
                 empty:Dock(TOP) empty:SetTall(90) empty:SetWrap(true) empty:DockMargin(0, 0, 16, 0)
             end
-            if query == "" and self.page == "experimental" then goremod_AddExperimentalMilk(canvas) end
         end
         self:RefreshControls()
         content:InvalidateLayout(true)
@@ -551,7 +549,14 @@ concommand.Add("goremod_menu", GoremodOpenConfirmMenu)
 concommand.Add("lambdagore_menu", GoremodOpenConfirmMenu)
 concommand.Add("lambdagore", GoremodOpenConfirmMenu)
 
-
+hook.Add("PopulateMenuBar", "LambdaGore_ConfigShortcuts", function(menuBar)
+    local menu = menuBar:AddOrGetMenu("Lambda Gore")
+    menu:AddOption("Configuration", function() GoremodOpenConfirmMenu() end):SetIcon("icon16/cog.png")
+    menu:AddOption("Alternative Gibs", function() GoremodOpenConfirmMenu("alternative_gibs") end):SetIcon("icon16/package.png")
+    menu:AddOption("Gib Editor", function()
+        if LambdaGoreLists and LambdaGoreLists.OpenMenu then LambdaGoreLists.OpenMenu() end
+    end):SetIcon("icon16/pencil.png")
+end)
 hook.Add("PopulateToolMenu", "Add_Goremod_Settings", function()
     spawnmenu.AddToolMenuOption("Options", "Gore", "Lambda Gore 2", "Lambda Gore", "", "", function(panel)
         panel:Clear()
